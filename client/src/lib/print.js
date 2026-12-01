@@ -1,8 +1,12 @@
 import { adjustmentLabel, dateTimeLabel, money, paymentLabel, placeLabel, qty } from './format.js'
+import { Ticket } from './escpos.js'
+import { printsDirectly, sendToPrinter } from './printers.js'
 
 // Impresión de comandas y cuentas en impresoras de ticket (térmicas).
-// Se imprime con el diálogo del navegador: ahí se elige la impresora
-// (la primera vez) y Chrome recuerda la última que se usó.
+// - En la app de escritorio: va directo a la impresora en ESC/POS, con la
+//   letra de la impresora y corte automático.
+// - En el navegador: con el diálogo de impresión (ahí se elige la
+//   impresora y Chrome recuerda la última que se usó).
 
 // Ancho del papel. Para impresoras de 58 mm cambiar a 58 y 48.
 const PAPER_MM = 80
@@ -80,7 +84,21 @@ function printHtml(title, body) {
 
 // lines: [{ name, quantity }] — quantity negativa = algo que se sacó
 // después de haberlo mandado (sale como "ANULAR").
-export function printComanda({ station, order, lines }) {
+// Devuelve una promesa: en la app de escritorio, se resuelve cuando la
+// impresora recibió el ticket.
+export async function printComanda({ station, order, lines }) {
+  if (printsDirectly()) {
+    const t = new Ticket().align('center').size('big').bold(true).line(STATIONS[station].toUpperCase())
+    t.size('tall').line(orderOrigin(order)).size('normal').bold(false).line(dateTimeLabel(new Date()))
+    t.align('left').separator().size('tall').bold(true)
+    for (const l of lines) {
+      t.line(l.quantity > 0 ? `${qty(l.quantity)} x ${l.name}` : `ANULAR ${qty(-l.quantity)} x ${l.name}`)
+    }
+    t.size('normal').bold(false)
+    if (order.notes) t.separator().bold(true).text('Nota: ').bold(false).line(order.notes)
+    return sendToPrinter(station, t.cut())
+  }
+
   const items = lines
     .map((l) =>
       l.quantity > 0
@@ -101,7 +119,9 @@ export function printComanda({ station, order, lines }) {
 // La cuenta para el cliente, con los ítems agrupados (las bebidas van en
 // su propio grupo). Si la venta ya se cobró, sale con la fecha del cobro
 // y el medio de pago.
-export function printBill(order) {
+export async function printBill(order) {
+  if (printsDirectly()) return sendToPrinter('cuenta', billTicket(order))
+
   const rows = groupItems(order.order_items)
     .map(
       (g) =>
@@ -137,4 +157,27 @@ export function printBill(order) {
      <p class="center small">NO VÁLIDO COMO FACTURA</p>
      <p class="center">¡Gracias por su visita!</p>`
   )
+}
+
+// La misma cuenta en ESC/POS, para la app de escritorio.
+function billTicket(order) {
+  const t = new Ticket().align('center').size('big').bold(true).line('DON BLAS')
+  t.size('normal').line('PARRILLA & PARADOR').bold(false)
+  t.line(`${orderOrigin(order)} · ${dateTimeLabel(order.paid_at ?? new Date())}`)
+  if (order.paid_at) t.line(`Venta #${order.id}`)
+  t.align('left').separator()
+  for (const g of groupItems(order.order_items)) {
+    t.bold(true).line(g.label.toUpperCase()).bold(false)
+    for (const i of g.items) t.pair(`${qty(i.quantity)} x ${i.product_name}`, money(i.quantity * i.unit_price))
+  }
+  t.separator()
+  if (adjustmentLabel(order)) {
+    const sign = Number(order.total) >= Number(order.subtotal) ? '+' : '-'
+    t.pair('Subtotal', money(order.subtotal))
+    t.pair(adjustmentLabel(order), `${sign} ${money(Math.abs(order.total - order.subtotal))}`)
+  }
+  t.size('big').bold(true).pair('TOTAL', money(order.total), 24).size('normal').bold(false)
+  if (order.payment_method) t.line(`Pago: ${paymentLabel(order.payment_method)}`)
+  t.separator().align('center').line('NO VÁLIDO COMO FACTURA').line('¡Gracias por su visita!')
+  return t.cut()
 }

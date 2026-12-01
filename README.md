@@ -161,6 +161,28 @@ agregan o sacan productos, el total se recalcula solo. Se puede quitar con
 **Quitar**. Aparece en la cuenta impresa y en el detalle de la venta, y los
 reportes y la caja usan el total ya con el ajuste.
 
+### App de escritorio (impresión directa con corte)
+
+En la compu de la caja, la que tiene la impresora de tickets, se usa el
+programa **Don Blas App** (carpeta `desktop/`). Abre la misma app publicada en
+su propia ventana, pero imprime **directo** en la impresora (comandos
+ESC/POS): sale con la letra de la impresora, nítido y **cortado solo**. En
+celulares y otras compus se sigue usando la página; los datos son los mismos.
+
+- **Instalar:** correr `desktop/dist/Don Blas App Setup 1.0.0.exe` (no pide
+  administrador). Si Windows dice "Windows protegió su PC": **Más información →
+  Ejecutar de todas formas** (el programa no tiene firma digital paga).
+- **Impresoras:** en el menú, abajo, **Impresoras**: se elige cuál usan las
+  cuentas, las comandas de parrilla y las de cocina, con un botón **Probar**.
+- **Driver:** la impresora tiene que estar instalada en Windows. Para la Hasar
+  P-HAS-181, el driver oficial está en compania.grupohasar.com → Descargas →
+  P-HAS-181 (Driver_W11_181).
+- **Armar el instalador de nuevo** (solo si cambia `desktop/`):
+  `cd desktop`, `npm install`, `node node_modules/electron/install.js`,
+  `npm run dist`.
+- Los cambios de la app web se ven solos en el programa (abre la página
+  publicada); no hace falta reinstalar.
+
 ### Comandas e impresión de tickets
 
 - Cada producto tiene **"¿Dónde se prepara?"** (Stock → Editar): **Parrilla**,

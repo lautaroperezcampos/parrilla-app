@@ -1,0 +1,34 @@
+{
+  "name": "don-blas-app",
+  "productName": "Don Blas App",
+  "version": "1.0.0",
+  "description": "Don Blas App de escritorio: la app de la parrilla con impresión directa en impresoras de tickets",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "45.3.3",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "ar.donblas.app",
+    "productName": "Don Blas App",
+    "files": ["main.js", "preload.js", "build/icon.png"],
+    "extraResources": [{ "from": "print-raw.ps1", "to": "print-raw.ps1" }],
+    "directories": { "output": "dist" },
+    "win": {
+      "icon": "build/icon.png",
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Don Blas App"
+    }
+  }
+}

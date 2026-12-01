@@ -1,5 +1,8 @@
+import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../lib/auth.jsx'
+import { printsDirectly } from '../lib/printers.js'
+import PrinterSettingsModal from './PrinterSettingsModal.jsx'
 
 // Cada item define la ruta y la etiqueta que se muestra.
 // Agregar una pantalla nueva al sistema es agregar una línea acá
@@ -19,6 +22,7 @@ const items = [
 // un panel desde el botón ☰ de la barra superior.
 export default function Sidebar({ open, onClose }) {
   const { user, signOut } = useAuth()
+  const [printersOpen, setPrintersOpen] = useState(false)
 
   return (
     <>
@@ -61,11 +65,17 @@ export default function Sidebar({ open, onClose }) {
           <p className="truncate" title={user?.email}>
             {user?.email}
           </p>
+          {printsDirectly() && (
+            <button onClick={() => setPrintersOpen(true)} className="block text-crema/70 underline hover:text-crema">
+              Impresoras
+            </button>
+          )}
           <button onClick={signOut} className="text-crema/70 underline hover:text-crema">
             Cerrar sesión
           </button>
         </div>
       </aside>
+      {printersOpen && <PrinterSettingsModal onClose={() => setPrintersOpen(false)} />}
     </>
   )
 }

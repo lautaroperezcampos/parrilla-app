@@ -82,7 +82,10 @@ export default function SaleDetailModal({ orderId, onClose, onVoided }) {
 
           {order.status === 'pagado' && (
             <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => printBill(order)} className={btnSecondary}>
+              <button
+                onClick={() => printBill(order).catch((err) => setErrorMsg('No se pudo imprimir: ' + err.message))}
+                className={btnSecondary}
+              >
                 Reimprimir ticket
               </button>
               <button onClick={handleVoid} disabled={busy} className={`${btnSecondary} text-estado-ocupada`}>

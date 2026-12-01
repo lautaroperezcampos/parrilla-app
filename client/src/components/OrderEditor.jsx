@@ -16,6 +16,7 @@ import {
 import { getProducts } from '../lib/api/products.js'
 import { adjustmentLabel, money, qty, PAYMENT_METHODS } from '../lib/format.js'
 import { groupItems, printBill, printComanda, stationOf, STATIONS } from '../lib/print.js'
+import { printsDirectly } from '../lib/printers.js'
 import { btnPrimary, btnSecondary, btnSmall, inputClass } from '../lib/ui.js'
 
 const STATUS_STEPS = [
@@ -118,11 +119,27 @@ export default function OrderEditor({ orderId, onClose }) {
       return
     }
     setErrorMsg('')
-    for (const c of comandas) printComanda({ ...c, order })
 
+    // App de escritorio: si la impresora recibió todo, queda como enviado.
+    if (printsDirectly()) {
+      try {
+        for (const c of comandas) await printComanda({ ...c, order })
+      } catch (err) {
+        setErrorMsg('No se pudo imprimir la comanda: ' + err.message)
+        return
+      }
+      return run(() => markOrderSent(orderId))
+    }
+
+    for (const c of comandas) printComanda({ ...c, order })
     if (confirm('¿Salieron bien las comandas?\n\nAceptar: quedan como enviadas.\nCancelar: se pueden volver a imprimir.')) {
       run(() => markOrderSent(orderId))
     }
+  }
+
+  function handlePrintBill() {
+    setErrorMsg('')
+    printBill(order).catch((err) => setErrorMsg('No se pudo imprimir la cuenta: ' + err.message))
   }
 
   async function handlePay(method) {
@@ -354,7 +371,7 @@ export default function OrderEditor({ orderId, onClose }) {
               </button>
               <button
                 disabled={busy || order.order_items.length === 0}
-                onClick={() => printBill(order)}
+                onClick={handlePrintBill}
                 className={btnSecondary}
               >
                 Imprimir cuenta
