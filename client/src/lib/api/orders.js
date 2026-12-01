@@ -174,6 +174,21 @@ export async function getSales({ start, end, paymentMethod }) {
   return data
 }
 
+// Ventas cobradas con sus productos, de la más vieja a la más nueva (para
+// imprimir el detalle del período).
+export async function getSalesWithItems({ start, end }) {
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*, tables(number), order_items(product_name, quantity, unit_price)')
+    .eq('status', 'pagado')
+    .gte('paid_at', start)
+    .lt('paid_at', end)
+    .order('paid_at')
+    .limit(1000)
+  if (error) throw error
+  return data
+}
+
 // Escucha cambios en pedidos e ítems (de cualquier dispositivo) y avisa.
 export function subscribeToOrders(onChange) {
   const channel = supabase

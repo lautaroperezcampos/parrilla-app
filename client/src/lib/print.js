@@ -1,5 +1,6 @@
 import { adjustmentLabel, dateTimeLabel, money, paymentLabel, placeLabel, qty } from './format.js'
 import { Ticket } from './escpos.js'
+import { shiftOf } from './summary.js'
 import { printsDirectly, sendToPrinter } from './printers.js'
 
 // Impresión de comandas y cuentas en impresoras de ticket (térmicas).
@@ -157,6 +158,158 @@ export async function printBill(order) {
      <p class="center small">NO VÁLIDO COMO FACTURA</p>
      <p class="center">¡Gracias por su visita!</p>`
   )
+}
+
+// "Mié 26/11"
+function dayLabel(isoDate) {
+  const [y, m, d] = isoDate.split('-').map(Number)
+  const w = new Date(y, m - 1, d).toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', '')
+  return `${w.charAt(0).toUpperCase()}${w.slice(1, 3)} ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`
+}
+
+// Tres columnas en un renglón de 48: texto, cantidad y monto.
+function columns(left, middle, right) {
+  return String(left).slice(0, 24).padEnd(24) + String(middle).padStart(8) + String(right).padStart(16)
+}
+
+// Resumen del período (por ejemplo, la semana) para el dueño.
+// summary: resultado de summarizeSales(); report: report_summary (lo más
+// vendido y los gastos).
+export async function printSummary({ from, to, summary, report }) {
+  const gastos = Number(report.gastos_total)
+  const top = report.top_productos.slice(0, 10)
+
+  if (printsDirectly()) {
+    const t = new Ticket().align('center').size('big').bold(true).line('DON BLAS')
+    t.size('tall').line('RESUMEN DE VENTAS').size('normal').bold(false)
+    t.line(from === to ? dayLabel(from) : `${dayLabel(from)} al ${dayLabel(to)}`)
+    t.line(`Impreso: ${dateTimeLabel(new Date())}`).align('left').separator()
+
+    t.size('tall').bold(true).pair(`VENTAS (${summary.count})`, money(summary.total)).size('normal').bold(false)
+    t.pair('Ticket promedio', money(summary.average)).separator()
+
+    t.bold(true).line(columns('POR DIA Y TURNO', 'VENTAS', 'TOTAL')).bold(false)
+    for (const r of summary.byShift) t.line(columns(`${dayLabel(r.day)} ${r.shift}`, r.count, money(r.total)))
+    if (summary.byShift.length === 0) t.line('Sin ventas en el período')
+    t.separator()
+
+    t.bold(true).line(columns('MEDIOS DE PAGO', 'VENTAS', 'TOTAL')).bold(false)
+    for (const m of summary.byMethod) t.line(columns(m.label, m.count, money(m.total)))
+    t.separator()
+
+    if (top.length > 0) {
+      t.bold(true).line('LO MAS VENDIDO').bold(false)
+      for (const p of top) t.pair(`${qty(p.cantidad)} x ${p.nombre}`, money(p.total))
+      t.separator()
+    }
+
+    t.pair('Gastos', money(gastos))
+    t.size('tall').bold(true).pair('VENTAS - GASTOS', money(summary.total - gastos)).size('normal').bold(false)
+    return sendToPrinter('cuenta', t.cut())
+  }
+
+  const rows = (list, render) => list.map(render).join('')
+  printHtml(
+    'Resumen de ventas',
+    `<h1>DON BLAS</h1>
+     <p class="center"><strong>RESUMEN DE VENTAS</strong></p>
+     <p class="center">${escape(from === to ? dayLabel(from) : `${dayLabel(from)} al ${dayLabel(to)}`)}</p>
+     <hr>
+     <div class="row total"><span>VENTAS (${summary.count})</span><span>${money(summary.total)}</span></div>
+     <div class="row"><span>Ticket promedio</span><span>${money(summary.average)}</span></div>
+     <hr><h2>Por día y turno</h2>
+     ${rows(summary.byShift, (r) => `<div class="row"><span>${escape(`${dayLabel(r.day)} ${r.shift}`)} (${r.count})</span><span>${money(r.total)}</span></div>`)}
+     <hr><h2>Medios de pago</h2>
+     ${rows(summary.byMethod, (m) => `<div class="row"><span>${escape(m.label)} (${m.count})</span><span>${money(m.total)}</span></div>`)}
+     <hr><h2>Lo más vendido</h2>
+     ${rows(top, (p) => `<div class="row"><span>${qty(p.cantidad)} x ${escape(p.nombre)}</span><span>${money(p.total)}</span></div>`)}
+     <hr>
+     <div class="row"><span>Gastos</span><span>${money(gastos)}</span></div>
+     <div class="row total"><span>VENTAS - GASTOS</span><span>${money(summary.total - gastos)}</span></div>`
+  )
+}
+
+const SHORT_PAYMENT = { efectivo: 'Efectivo', transferencia: 'Transf.', debito: 'Débito', credito: 'Crédito' }
+
+// "20:15" (24 h, para que entre en el renglón)
+function hhmm(timestamp) {
+  const d = new Date(timestamp)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+function shortPlace(order) {
+  const place = placeLabel(order)
+  return place === 'Mostrador' ? `Mostr. #${order.id}` : place
+}
+
+// Agrupa las ventas por día y, dentro del día, por turno.
+// Devuelve [{ day, total, count, shifts: [{ shift, total, sales }] }].
+export function groupSalesByDay(sales) {
+  const days = new Map()
+  for (const s of sales) {
+    const { day, shift } = shiftOf(s.paid_at)
+    if (!days.has(day)) days.set(day, { day, total: 0, count: 0, shifts: new Map() })
+    const d = days.get(day)
+    d.total += Number(s.total)
+    d.count += 1
+    if (!d.shifts.has(shift)) d.shifts.set(shift, { shift, total: 0, sales: [] })
+    const sh = d.shifts.get(shift)
+    sh.total += Number(s.total)
+    sh.sales.push(s)
+  }
+  const order = { Mediodía: 0, Noche: 1 }
+  return [...days.values()]
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .map((d) => ({ ...d, shifts: [...d.shifts.values()].sort((a, b) => order[a.shift] - order[b.shift]) }))
+}
+
+// El detalle de cada venta, una por una: UN TICKET POR DÍA, cada uno con
+// sus turnos (hora, mesa, medio de pago, total y lo que se pidió).
+// sales: ventas cobradas con order_items, ordenadas por hora.
+export async function printSalesDetail({ sales }) {
+  for (const d of groupSalesByDay(sales)) {
+    if (printsDirectly()) {
+      await sendToPrinter('cuenta', dayDetailTicket(d))
+      continue
+    }
+    const body = d.shifts
+      .map(
+        (sh) =>
+          `<hr><h2>${escape(sh.shift)} (${sh.sales.length}) · ${money(sh.total)}</h2>` +
+          sh.sales
+            .map(
+              (s) =>
+                `<div class="row"><strong>${hhmm(s.paid_at)} ${escape(shortPlace(s))} · ${escape(paymentLabel(s.payment_method))}</strong><strong>${money(s.total)}</strong></div>` +
+                (s.order_items ?? []).map((i) => `<p class="small">&nbsp;&nbsp;${qty(i.quantity)} x ${escape(i.product_name)}</p>`).join('')
+            )
+            .join('')
+      )
+      .join('')
+    printHtml(
+      `Ventas ${dayLabel(d.day)}`,
+      `<h1>DON BLAS</h1><p class="center"><strong>VENTAS DEL DÍA</strong></p><p class="center">${escape(dayLabel(d.day))}</p>
+       ${body}<hr><div class="row total"><span>TOTAL (${d.count})</span><span>${money(d.total)}</span></div>`
+    )
+  }
+}
+
+export function dayDetailTicket(d) {
+  const t = new Ticket().align('center').size('big').bold(true).line('DON BLAS')
+  t.size('tall').line('VENTAS DEL DÍA').line(dayLabel(d.day)).size('normal').bold(false)
+  t.line(`Impreso: ${dateTimeLabel(new Date())}`).align('left')
+
+  for (const sh of d.shifts) {
+    t.separator().bold(true).size('tall').line(sh.shift.toUpperCase()).size('normal')
+    t.pair(`${sh.sales.length} ventas`, money(sh.total)).bold(false).separator()
+    for (const s of sh.sales) {
+      const head = `${hhmm(s.paid_at)} ${shortPlace(s)}`.padEnd(20) + (SHORT_PAYMENT[s.payment_method] ?? paymentLabel(s.payment_method)).padEnd(10)
+      t.bold(true).line(head + money(s.total).padStart(18)).bold(false)
+      for (const i of s.order_items ?? []) t.line(`   ${qty(i.quantity)} x ${i.product_name}`.slice(0, 48))
+      if (adjustmentLabel(s)) t.line(`   ${adjustmentLabel(s)}`)
+    }
+  }
+  t.separator().size('tall').bold(true).pair(`TOTAL DEL DÍA (${d.count})`, money(d.total)).size('normal').bold(false)
+  return t.cut()
 }
 
 // La misma cuenta en ESC/POS, para la app de escritorio.

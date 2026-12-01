@@ -183,6 +183,19 @@ celulares y otras compus se sigue usando la página; los datos son los mismos.
 - Los cambios de la app web se ven solos en el programa (abre la página
   publicada); no hace falta reinstalar.
 
+### Resumen y ventas impresas (Reportes)
+
+Se elige el período arriba ("Hoy", "7 días", fechas) y:
+
+- **Imprimir resumen**: un ticket con los totales del período (pensado para la
+  semana): ventas y ticket promedio, cada turno (Mediodía / Noche), medios de
+  pago, lo más vendido, gastos y ventas − gastos.
+- **Imprimir ventas por día**: cada venta, una por una (hora, mesa, medio de
+  pago, total y lo que se pidió), con **un ticket separado por cada día**.
+
+Turnos: antes de las 17 h es Mediodía y desde las 17 h, Noche. Lo cobrado de
+madrugada (antes de las 6) cuenta para la noche del día anterior.
+
 ### Comandas e impresión de tickets
 
 - Cada producto tiene **"¿Dónde se prepara?"** (Stock → Editar): **Parrilla**,
