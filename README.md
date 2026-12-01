@@ -26,6 +26,7 @@ instante.
 | **Tailwind CSS** | Sistema de estilos: colores, tamaños y la adaptación al celular se escriben con clases cortas, con la paleta propia de la parrilla (carbón, brasa, crema). |
 | **React Router** | Maneja las secciones de la app (`/mesas`, `/ventas`, `/caja`...) sin recargar la página. |
 | **Recharts** | Dibuja los gráficos del Dashboard y de Reportes. |
+| **jsPDF** | Arma los reportes en PDF (hoja A4) de Reportes. |
 | **Supabase** | Servicio en la nube que da la base de datos **PostgreSQL**, el **login** de usuarios y las actualizaciones **en tiempo real** (las mesas se actualizan solas en todos los dispositivos). |
 | **Vercel** | Publica la app en internet (`parrilla-app-nine.vercel.app`). Cada vez que se sube un cambio a GitHub, la actualiza sola. |
 | **GitHub** | Guarda el código y el historial de cambios. Es de donde Vercel toma la app para publicarla. |
@@ -185,13 +186,21 @@ celulares y otras compus se sigue usando la página; los datos son los mismos.
 
 ### Resumen y ventas impresas (Reportes)
 
-Se elige el período arriba ("Hoy", "7 días", fechas) y:
+Se elige el período arriba ("Hoy", "7 días", fechas). Hay dos reportes y cada uno
+sale en dos formatos: **Imprimir ticket** (la impresora de tickets) o
+**Descargar PDF (A4)**, un archivo prolijo para guardar en una carpeta o
+imprimir en hoja A4 en cualquier impresora común.
 
-- **Imprimir resumen**: un ticket con los totales del período (pensado para la
+- **Resumen del período**: los totales del período (pensado para la
   semana): ventas y ticket promedio, cada turno (Mediodía / Noche), medios de
   pago, lo más vendido, gastos y ventas − gastos.
-- **Imprimir ventas por día**: cada venta, una por una (hora, mesa, medio de
-  pago, total y lo que se pidió), con **un ticket separado por cada día**.
+- **Ventas por día**: cada venta, una por una (hora, mesa, medio de pago,
+  total y lo que se pidió), con **un ticket separado por cada día**. En el
+  PDF, cada día empieza en una hoja nueva.
+
+Los PDF se guardan con nombre y fecha, por ejemplo
+`Don Blas - Resumen 24-11-2026 al 30-11-2026.pdf`. En la app de escritorio
+pregunta dónde guardarlo; en el navegador va a Descargas.
 
 Turnos: antes de las 17 h es Mediodía y desde las 17 h, Noche. Lo cobrado de
 madrugada (antes de las 6) cuenta para la noche del día anterior.

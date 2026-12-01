@@ -13,7 +13,7 @@ export default function Reportes() {
   const [range, setRange] = useState({ from: firstOfMonthISO(), to: todayISO() })
   const [report, setReport] = useState(null)
   const [errorMsg, setErrorMsg] = useState('')
-  const [printing, setPrinting] = useState(false)
+  const [busy, setBusy] = useState('')
   const [printMsg, setPrintMsg] = useState('')
 
   useEffect(() => {
@@ -27,70 +27,88 @@ export default function Reportes() {
     }
   }, [range])
 
-  // Imprime el resumen del período (ventas por día y turno, medios de
-  // pago, lo más vendido y gastos).
-  async function handlePrintSummary() {
-    setPrinting(true)
+  async function run(key, failText, action) {
+    setBusy(key)
     setErrorMsg('')
     setPrintMsg('')
     try {
-      const [sales, rep] = await Promise.all([getSales(shiftRange(range.from, range.to)), getReport(range.from, range.to)])
-      await printSummary({ from: range.from, to: range.to, summary: summarizeSales(sales), report: rep })
-      setPrintMsg('Resumen enviado a la impresora')
+      setPrintMsg(await action())
     } catch (err) {
-      setErrorMsg('No se pudo imprimir el resumen: ' + err.message)
+      setErrorMsg(`${failText}: ${err.message}`)
     } finally {
-      setPrinting(false)
+      setBusy('')
     }
   }
 
-  // Imprime cada venta del período, una por una: un ticket por cada día.
-  async function handlePrintDetail() {
-    setPrinting(true)
-    setErrorMsg('')
-    setPrintMsg('')
-    try {
-      const sales = await getSalesWithItems(shiftRange(range.from, range.to))
-      if (sales.length === 0) throw new Error('no hay ventas en este período')
-      await printSalesDetail({ sales })
-      const days = groupSalesByDay(sales).length
-      setPrintMsg(`${days === 1 ? '1 ticket' : `${days} tickets (uno por día)`} con ${sales.length} ventas enviados a la impresora`)
-    } catch (err) {
-      setErrorMsg('No se pudo imprimir el detalle: ' + err.message)
-    } finally {
-      setPrinting(false)
-    }
+  // Resumen del período: turnos, medios de pago, lo más vendido y gastos.
+  async function loadSummary() {
+    const [sales, rep] = await Promise.all([getSales(shiftRange(range.from, range.to)), getReport(range.from, range.to)])
+    return { from: range.from, to: range.to, summary: summarizeSales(sales), report: rep }
+  }
+
+  // Cada venta del período con lo que se pidió.
+  async function loadDetail() {
+    const sales = await getSalesWithItems(shiftRange(range.from, range.to))
+    if (sales.length === 0) throw new Error('no hay ventas en este período')
+    return sales
+  }
+
+  const actions = {
+    summaryTicket: () =>
+      run('summaryTicket', 'No se pudo imprimir el resumen', async () => {
+        await printSummary(await loadSummary())
+        return 'Resumen enviado a la impresora'
+      }),
+    summaryPdf: () =>
+      run('summaryPdf', 'No se pudo armar el PDF', async () => {
+        const [data, { downloadSummaryPdf }] = await Promise.all([loadSummary(), import('../lib/pdf.js')])
+        await downloadSummaryPdf(data)
+        return 'PDF del resumen descargado'
+      }),
+    detailTicket: () =>
+      run('detailTicket', 'No se pudo imprimir el detalle', async () => {
+        const sales = await loadDetail()
+        await printSalesDetail({ sales })
+        const days = groupSalesByDay(sales).length
+        return `${days === 1 ? '1 ticket' : `${days} tickets (uno por día)`} con ${sales.length} ventas enviados a la impresora`
+      }),
+    detailPdf: () =>
+      run('detailPdf', 'No se pudo armar el PDF', async () => {
+        const [sales, { downloadSalesDetailPdf }] = await Promise.all([loadDetail(), import('../lib/pdf.js')])
+        await downloadSalesDetailPdf({ from: range.from, to: range.to, sales })
+        const days = groupSalesByDay(sales).length
+        return `PDF descargado: ${days === 1 ? '1 día' : `${days} días (cada uno en su hoja)`} con ${sales.length} ventas`
+      })
   }
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl text-carbon">Reportes</h2>
-          <p className="mt-1 text-sm text-carbon/60">Cómo viene el negocio en el período elegido.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={handlePrintDetail}
-            disabled={printing}
-            className={btnSecondary}
-            title="Cada venta, una por una. Sale un ticket por cada día del período."
-          >
-            Imprimir ventas por día
-          </button>
-          <button
-            onClick={handlePrintSummary}
-            disabled={printing}
-            className={btnPrimary}
-            title="Totales del período: turnos, medios de pago, lo más vendido y gastos."
-          >
-            {printing ? 'Imprimiendo...' : 'Imprimir resumen'}
-          </button>
-        </div>
+      <div>
+        <h2 className="text-2xl text-carbon">Reportes</h2>
+        <p className="mt-1 text-sm text-carbon/60">Cómo viene el negocio en el período elegido.</p>
       </div>
 
       <div className="mt-6">
         <DateRangeFilter value={range} onChange={setRange} />
+      </div>
+
+      <div className={`mt-4 ${card} divide-y divide-carbon/5`}>
+        <ExportRow
+          title="Resumen del período"
+          hint="Totales, cada día por turno, medios de pago, lo más vendido y gastos."
+          busy={busy}
+          ticketKey="summaryTicket"
+          pdfKey="summaryPdf"
+          actions={actions}
+        />
+        <ExportRow
+          title="Ventas por día"
+          hint="Cada venta, una por una, con lo que se pidió. Un ticket (o una hoja) por día."
+          busy={busy}
+          ticketKey="detailTicket"
+          pdfKey="detailPdf"
+          actions={actions}
+        />
       </div>
 
       {errorMsg && <p className="mt-4 text-sm text-estado-ocupada">{errorMsg}</p>}
@@ -101,6 +119,27 @@ export default function Reportes() {
       ) : (
         <ReportBody report={report} range={range} />
       )}
+    </div>
+  )
+}
+
+// Un reporte, con sus dos formatos: ticket (impresora térmica) y PDF A4
+// (para guardar en una carpeta o imprimir en hoja).
+function ExportRow({ title, hint, busy, ticketKey, pdfKey, actions }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+      <div className="min-w-0">
+        <p className="font-medium text-carbon">{title}</p>
+        <p className="text-xs text-carbon/55">{hint}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button onClick={actions[ticketKey]} disabled={!!busy} className={btnSecondary}>
+          {busy === ticketKey ? 'Imprimiendo...' : 'Imprimir ticket'}
+        </button>
+        <button onClick={actions[pdfKey]} disabled={!!busy} className={btnPrimary}>
+          {busy === pdfKey ? 'Armando PDF...' : 'Descargar PDF (A4)'}
+        </button>
+      </div>
     </div>
   )
 }
