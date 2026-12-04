@@ -2,9 +2,12 @@ import { useState } from 'react'
 import { useAuth } from '../lib/auth.jsx'
 import { btnPrimary, inputClass, labelClass } from '../lib/ui.js'
 
+// Se entra solo con la contraseña. Por dentro, Supabase usa una cuenta
+// única de la parrilla con este email (creada en Supabase → Authentication).
+const LOGIN_EMAIL = 'parrilla@donblas.app'
+
 export default function Login() {
   const { signIn } = useAuth()
-  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
@@ -14,10 +17,10 @@ export default function Login() {
     setLoading(true)
     setErrorMsg('')
     try {
-      await signIn(email.trim(), password)
+      await signIn(LOGIN_EMAIL, password)
     } catch (err) {
       setErrorMsg(
-        err.message === 'Invalid login credentials' ? 'Email o contraseña incorrectos' : err.message
+        err.message === 'Invalid login credentials' ? 'Contraseña incorrecta' : err.message
       )
     } finally {
       setLoading(false)
@@ -33,22 +36,14 @@ export default function Login() {
             Don Blas <span className="text-brasa">App</span>
           </h1>
         </div>
-        <div>
-          <label className={labelClass}>Email</label>
-          <input
-            type="email"
-            autoComplete="email"
-            required
-            className={inputClass}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
+        {/* Para que el navegador pueda recordar la contraseña. */}
+        <input type="text" name="username" autoComplete="username" value={LOGIN_EMAIL} readOnly hidden />
         <div>
           <label className={labelClass}>Contraseña</label>
           <input
             type="password"
             autoComplete="current-password"
+            autoFocus
             required
             className={inputClass}
             value={password}

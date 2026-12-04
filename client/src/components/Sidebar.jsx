@@ -63,7 +63,7 @@ export default function Sidebar({ open, onClose }) {
 
         <div className="space-y-2 px-6 py-5 text-xs text-crema/50">
           <p className="truncate" title={user?.email}>
-            {user?.email}
+            Parrilla Don Blas
           </p>
           {printsDirectly() && (
             <button onClick={() => setPrintersOpen(true)} className="block text-crema/70 underline hover:text-crema">

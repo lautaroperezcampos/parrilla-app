@@ -73,9 +73,12 @@ Celular / compu (navegador)
 ### Paso A — Crear el usuario para entrar a la app
 
 1. En Supabase, menú **Authentication → Users → Add user → Create new user**.
-2. Poné el email y una contraseña. Marcá **Auto Confirm User**.
-3. Repetí para cada persona que vaya a usar la app (por ejemplo, uno para
-   tu papá y otro para el encargado o el mozo).
+2. Email: **parrilla@donblas.app** (tiene que ser exactamente ese). Poné la
+   contraseña y marcá **Auto Confirm User**.
+3. En la app se entra **solo con la contraseña**: todos (dueño, encargado,
+   mozos) usan la misma. Para cambiarla: Authentication → Users → esa cuenta
+   → cambiar contraseña (o borrar la cuenta y crearla de nuevo con el mismo
+   email). El email está en `client/src/pages/Login.jsx` (`LOGIN_EMAIL`).
 
 ### Paso B — Cerrar el registro público (MUY IMPORTANTE)
 
@@ -84,6 +87,12 @@ Menú **Authentication → Sign In / Providers** (en algunas versiones,
 
 Si no lo desactivás, cualquiera que encuentre la app podría crearse una
 cuenta y ver o modificar todo.
+
+### Empezar de cero (borrar los datos de prueba)
+
+En el SQL Editor correr `supabase/mantenimiento/empezar_de_cero.sql`. Borra
+ventas, pedidos, gastos, cajas y movimientos de stock, y deja el stock en 0.
+La carta, las mesas y los proveedores quedan. **No se puede deshacer.**
 
 ### Paso C — Correr la migración
 
