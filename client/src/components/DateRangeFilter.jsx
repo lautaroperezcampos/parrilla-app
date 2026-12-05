@@ -16,6 +16,12 @@ function presets() {
   ]
 }
 
+// Si "desde" queda después de "hasta", se dan vuelta solas: así se puede
+// elegir cualquier fecha en cualquier orden.
+function ordered(from, to) {
+  return from <= to ? { from, to } : { from: to, to: from }
+}
+
 export default function DateRangeFilter({ value, onChange }) {
   return (
     <div className="flex flex-wrap items-end gap-2">
@@ -35,21 +41,22 @@ export default function DateRangeFilter({ value, onChange }) {
           )
         })}
       </div>
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-xs text-carbon/60">Desde</span>
         <input
           type="date"
+          aria-label="Desde"
           className={`${inputClass} w-auto`}
           value={value.from}
-          max={value.to}
-          onChange={(e) => e.target.value && onChange({ ...value, from: e.target.value })}
+          onChange={(e) => e.target.value && onChange(ordered(e.target.value, value.to))}
         />
-        <span className="text-xs text-carbon/50">a</span>
+        <span className="text-xs text-carbon/60">hasta</span>
         <input
           type="date"
+          aria-label="Hasta"
           className={`${inputClass} w-auto`}
           value={value.to}
-          min={value.from}
-          onChange={(e) => e.target.value && onChange({ ...value, to: e.target.value })}
+          onChange={(e) => e.target.value && onChange(ordered(value.from, e.target.value))}
         />
       </div>
     </div>

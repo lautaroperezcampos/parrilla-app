@@ -23,8 +23,21 @@ export function toISODate(date) {
   return `${y}-${m}-${d}`
 }
 
+// El día de trabajo termina a las 4 de la mañana: lo que se cobra entre
+// las 00:00 y las 04:00 cuenta para el día anterior (la noche no se parte).
+// Tiene que coincidir con report_summary en Supabase (migración 007).
+export const DAY_START_HOUR = 4
+
+// Día de trabajo ("2026-12-04") al que pertenece un momento.
+export function workDayOf(timestamp = new Date()) {
+  const d = new Date(timestamp)
+  if (d.getHours() < DAY_START_HOUR) d.setDate(d.getDate() - 1)
+  return toISODate(d)
+}
+
+// "Hoy" para la app: a la 1 de la mañana sigue siendo el día anterior.
 export function todayISO() {
-  return toISODate(new Date())
+  return workDayOf(new Date())
 }
 
 export function addDays(isoDate, days) {
@@ -38,17 +51,19 @@ export function parseISODate(isoDate) {
   return new Date(y, m - 1, d)
 }
 
-export function firstOfMonthISO(date = new Date()) {
+export function firstOfMonthISO(date = parseISODate(todayISO())) {
   return toISODate(new Date(date.getFullYear(), date.getMonth(), 1))
 }
 
-// Rango [desde 00:00, hasta el día siguiente 00:00) en timestamps, para
-// filtrar columnas de fecha y hora (paid_at, opened_at...).
+// Rango de los días de trabajo [desde, hasta] en timestamps, para filtrar
+// columnas de fecha y hora (paid_at...): desde las 4 de la mañana del
+// primer día hasta las 4 de la mañana del día siguiente al último.
 export function dayRangeToTimestamps(fromISO, toISO) {
-  return {
-    start: parseISODate(fromISO).toISOString(),
-    end: parseISODate(addDays(toISO, 1)).toISOString()
-  }
+  const start = parseISODate(fromISO)
+  const end = parseISODate(addDays(toISO, 1))
+  start.setHours(DAY_START_HOUR)
+  end.setHours(DAY_START_HOUR)
+  return { start: start.toISOString(), end: end.toISOString() }
 }
 
 export function dateLabel(isoDate) {
@@ -91,6 +106,28 @@ export function adjustmentLabel(order) {
   const value = Number(order.adjustment_value)
   const name = value < 0 ? 'Descuento' : 'Recargo'
   return order.adjustment_kind === 'porcentaje' ? `${name} ${qty(Math.abs(value))}%` : name
+}
+
+// Descuento de un producto solo (ej. los ravioles con 10% menos).
+// Pesos que se descuentan del renglón: el mismo cálculo que hace la base
+// (discount_amount, migración 007).
+export function itemDiscount(item) {
+  const gross = Number(item.quantity) * Number(item.unit_price)
+  const value = Number(item.discount_value) || 0
+  if (item.discount_kind === 'porcentaje') return Math.round((gross * value) / 100)
+  if (item.discount_kind === 'monto') return Math.min(value, Math.max(gross, 0))
+  return 0
+}
+
+// Lo que se cobra por el renglón, ya con su descuento.
+export function itemTotal(item) {
+  return Number(item.quantity) * Number(item.unit_price) - itemDiscount(item)
+}
+
+// "Descuento 10%" o "Descuento" (monto fijo); null si no tiene.
+export function itemDiscountLabel(item) {
+  if (!item?.discount_kind || !(Number(item.discount_value) > 0)) return null
+  return item.discount_kind === 'porcentaje' ? `Descuento ${qty(item.discount_value)}%` : 'Descuento'
 }
 
 export const PAYMENT_METHODS = [

@@ -4,7 +4,7 @@ import DateRangeFilter from '../components/DateRangeFilter.jsx'
 import { HorizontalBars, SalesExpensesChart } from '../components/Charts.jsx'
 import { getReport } from '../lib/api/cash.js'
 import { getSales, getSalesWithItems } from '../lib/api/orders.js'
-import { firstOfMonthISO, money, paymentLabel, qty, todayISO } from '../lib/format.js'
+import { dateLabel, firstOfMonthISO, money, parseISODate, paymentLabel, qty, todayISO } from '../lib/format.js'
 import { groupSalesByDay, printSalesDetail, printSummary } from '../lib/print.js'
 import { shiftRange, summarizeSales } from '../lib/summary.js'
 import { btnPrimary, btnSecondary, card } from '../lib/ui.js'
@@ -92,7 +92,12 @@ export default function Reportes() {
         <DateRangeFilter value={range} onChange={setRange} />
       </div>
 
-      <div className={`mt-4 ${card} divide-y divide-carbon/5`}>
+      <p className="mt-3 text-sm text-carbon/70">
+        Período elegido: <strong>{periodLabel(range)}</strong>. Cada día va de las 4 de la mañana a las 4 de la
+        mañana siguiente: lo cobrado después de las 12 de la noche cuenta para ese día.
+      </p>
+
+      <div className={`mt-3 ${card} divide-y divide-carbon/5`}>
         <ExportRow
           title="Resumen del período"
           hint="Totales, cada día por turno, medios de pago, lo más vendido y gastos."
@@ -121,6 +126,13 @@ export default function Reportes() {
       )}
     </div>
   )
+}
+
+// "el 04/12" o "del 02/12 al 04/12 (3 días)"
+function periodLabel({ from, to }) {
+  if (from === to) return `el ${dateLabel(from)}`
+  const days = Math.round((parseISODate(to) - parseISODate(from)) / 86400000) + 1
+  return `del ${dateLabel(from)} al ${dateLabel(to)} (${days} días)`
 }
 
 // Un reporte, con sus dos formatos: ticket (impresora térmica) y PDF A4

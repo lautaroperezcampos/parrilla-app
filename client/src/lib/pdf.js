@@ -1,6 +1,15 @@
 import { jsPDF } from 'jspdf'
 import { autoTable } from 'jspdf-autotable'
-import { addDays, adjustmentLabel, money as formatMoney, paymentLabel, placeLabel, qty } from './format.js'
+import {
+  addDays,
+  adjustmentLabel,
+  itemDiscount,
+  itemDiscountLabel,
+  money as formatMoney,
+  paymentLabel,
+  placeLabel,
+  qty
+} from './format.js'
 import { groupSalesByDay } from './print.js'
 
 // Reportes en PDF para hoja A4: el resumen del período y las ventas de
@@ -327,7 +336,11 @@ export async function downloadSalesDetailPdf({ from, to, sales }) {
       y = table(doc, y, {
         head: [['Hora', 'Lugar', 'Detalle', 'Pago', 'Total']],
         body: sh.sales.map((s) => {
-          const items = (s.order_items ?? []).map((i) => `${qty(i.quantity)} x ${i.product_name}`)
+          const items = (s.order_items ?? []).map(
+            (i) =>
+              `${qty(i.quantity)} x ${i.product_name}${i.note ? ` (${i.note})` : ''}` +
+              (itemDiscount(i) > 0 ? ` - ${itemDiscountLabel(i)} -${money(itemDiscount(i))}` : '')
+          )
           if (adjustmentLabel(s)) items.push(`${adjustmentLabel(s)} (subtotal ${money(s.subtotal)})`)
           return [hhmm(s.paid_at), placeLabel(s), clean(items.join('\n')), paymentLabel(s.payment_method), money(s.total)]
         }),

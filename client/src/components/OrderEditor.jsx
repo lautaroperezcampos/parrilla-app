@@ -9,12 +9,14 @@ import {
   payOrder,
   removeOrderItem,
   setOrderAdjustment,
+  setOrderItemDiscount,
+  setOrderItemNote,
   setOrderNotes,
   setOrderStatus,
   updateOrderItemQuantity
 } from '../lib/api/orders.js'
 import { getProducts } from '../lib/api/products.js'
-import { adjustmentLabel, money, qty, PAYMENT_METHODS } from '../lib/format.js'
+import { adjustmentLabel, itemDiscount, itemDiscountLabel, itemTotal, money, qty, PAYMENT_METHODS } from '../lib/format.js'
 import { groupItems, printBill, printComanda, stationOf, STATIONS } from '../lib/print.js'
 import { printsDirectly } from '../lib/printers.js'
 import { btnPrimary, btnSecondary, btnSmall, inputClass } from '../lib/ui.js'
@@ -28,6 +30,11 @@ const STATUS_STEPS = [
 
 function pendingOf(item) {
   return Number(item.quantity) - Number(item.sent_quantity ?? 0)
+}
+
+// Ya se mandó a la comanda, pero después le cambiaron el comentario.
+function noteChanged(item) {
+  return pendingOf(item) === 0 && Number(item.sent_quantity) > 0 && (item.note ?? '') !== (item.sent_note ?? '')
 }
 
 // Pantalla para cargar productos a un pedido (de mesa o de mostrador),
@@ -82,7 +89,9 @@ export default function OrderEditor({ orderId, onClose }) {
   }
 
   function handleAdd(product) {
-    const existing = order.order_items.find((i) => i.product_id === product.id)
+    // Si ya está en el pedido sin comentario ni descuento, se suma uno. Si
+    // tiene comentario o descuento, va en otro renglón (puede ser distinto).
+    const existing = order.order_items.find((i) => i.product_id === product.id && !i.note && !i.discount_kind)
     run(() =>
       existing
         ? updateOrderItemQuantity(existing.id, Number(existing.quantity) + 1)
@@ -109,8 +118,12 @@ export default function OrderEditor({ orderId, onClose }) {
       .map((station) => ({
         station,
         lines: order.order_items
-          .filter((i) => stationOf(i) === station && pendingOf(i) !== 0)
-          .map((i) => ({ name: i.product_name, quantity: pendingOf(i) }))
+          .filter((i) => stationOf(i) === station && (pendingOf(i) !== 0 || noteChanged(i)))
+          .map((i) =>
+            pendingOf(i) !== 0
+              ? { name: i.product_name, quantity: pendingOf(i), note: i.note }
+              : { name: i.product_name, quantity: Number(i.quantity), note: i.note, changed: true }
+          )
       }))
       .filter((c) => c.lines.length > 0)
 
@@ -275,7 +288,23 @@ export default function OrderEditor({ orderId, onClose }) {
                           {group.station && pendingOf(item) < 0 && (
                             <span className="ml-1.5 font-medium text-estado-ocupada">· anular {qty(-pendingOf(item))}</span>
                           )}
+                          {group.station && noteChanged(item) && (
+                            <span className="ml-1.5 font-medium text-brasa">· comentario sin enviar</span>
+                          )}
                         </p>
+                        <div className="flex flex-wrap items-start gap-x-3">
+                          <ItemNote
+                            key={item.note ?? ''}
+                            note={item.note ?? ''}
+                            disabled={busy}
+                            onSave={(note) => run(() => setOrderItemNote(item.id, note))}
+                          />
+                          <ItemDiscount
+                            item={item}
+                            disabled={busy}
+                            onApply={(kind, value) => run(() => setOrderItemDiscount(item.id, kind, value))}
+                          />
+                        </div>
                       </div>
                       <button
                         disabled={busy}
@@ -299,7 +328,12 @@ export default function OrderEditor({ orderId, onClose }) {
                         +
                       </button>
                       <span className="w-20 text-right font-medium">
-                        {money(item.quantity * item.unit_price)}
+                        {itemDiscount(item) > 0 && (
+                          <span className="block text-xs font-normal text-carbon/40 line-through">
+                            {money(item.quantity * item.unit_price)}
+                          </span>
+                        )}
+                        {money(itemTotal(item))}
                       </span>
                     </li>
                   ))}
@@ -521,6 +555,144 @@ function QuantityInput({ value, disabled, onCommit }) {
       onBlur={commit}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
     />
+  )
+}
+
+// Comentario de un producto: se toca "+ comentario", se escribe y se
+// guarda con Enter o al salir del campo. Vacío = sin comentario.
+function ItemNote({ note, disabled, onSave }) {
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState(note)
+
+  function save() {
+    setEditing(false)
+    if (text.trim() !== note) onSave(text.trim())
+  }
+
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        maxLength={200}
+        className="mt-1 w-full rounded border border-brasa/40 px-2 py-1 text-xs"
+        placeholder="Ej: solo lechuga y tomate"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') {
+            setText(note)
+            setEditing(false)
+          }
+        }}
+      />
+    )
+  }
+
+  return note ? (
+    <button
+      disabled={disabled}
+      onClick={() => setEditing(true)}
+      className="mt-0.5 block w-full text-left text-xs italic text-carbon/70 hover:text-brasa"
+      title="Tocá para cambiar el comentario"
+    >
+      » {note}
+    </button>
+  ) : (
+    <button
+      disabled={disabled}
+      onClick={() => setEditing(true)}
+      className="mt-0.5 text-xs text-brasa/80 hover:text-brasa hover:underline"
+    >
+      + comentario
+    </button>
+  )
+}
+
+// Descuento de un producto solo (ej. los ravioles): "+ descuento", se
+// elige % o $ y se aplica. En la cuenta sale abajo de ese producto.
+function ItemDiscount({ item, disabled, onApply }) {
+  const [editing, setEditing] = useState(false)
+  const [kind, setKind] = useState(item.discount_kind ?? 'porcentaje')
+  const [value, setValue] = useState(item.discount_kind ? String(Number(item.discount_value)) : '')
+  const [errorMsg, setErrorMsg] = useState('')
+  const label = itemDiscountLabel(item)
+
+  function open() {
+    setKind(item.discount_kind ?? 'porcentaje')
+    setValue(item.discount_kind ? String(Number(item.discount_value)) : '')
+    setErrorMsg('')
+    setEditing(true)
+  }
+
+  async function apply() {
+    const amount = Number(String(value).replace(',', '.'))
+    if (!(amount > 0)) return setErrorMsg('Poné un número mayor a cero')
+    if (kind === 'porcentaje' && amount > 100) return setErrorMsg('No puede pasar de 100%')
+    if (await onApply(kind, amount)) setEditing(false)
+  }
+
+  async function remove() {
+    if (await onApply(null, null)) setEditing(false)
+  }
+
+  if (editing) {
+    const toggle = (active) =>
+      `rounded px-2 py-1 text-xs ${active ? 'bg-carbon text-crema' : 'bg-white text-carbon/70 ring-1 ring-carbon/10'}`
+    return (
+      <div className="mt-1 w-full space-y-1.5 rounded bg-crema p-2">
+        <div className="flex items-center gap-1.5">
+          <button className={toggle(kind === 'porcentaje')} onClick={() => setKind('porcentaje')}>
+            %
+          </button>
+          <button className={toggle(kind === 'monto')} onClick={() => setKind('monto')}>
+            $
+          </button>
+          <input
+            autoFocus
+            inputMode="decimal"
+            className="w-20 rounded border border-carbon/15 px-2 py-1 text-xs"
+            placeholder={kind === 'porcentaje' ? 'Ej: 10' : 'Ej: 2000'}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') apply()
+              if (e.key === 'Escape') setEditing(false)
+            }}
+          />
+        </div>
+        {errorMsg && <p className="text-xs text-estado-ocupada">{errorMsg}</p>}
+        <div className="flex gap-1.5">
+          <button disabled={disabled} onClick={apply} className="rounded bg-brasa px-2 py-1 text-xs text-white">
+            Aplicar
+          </button>
+          {item.discount_kind && (
+            <button disabled={disabled} onClick={remove} className="rounded px-2 py-1 text-xs ring-1 ring-carbon/15">
+              Quitar
+            </button>
+          )}
+          <button onClick={() => setEditing(false)} className="rounded px-2 py-1 text-xs ring-1 ring-carbon/15">
+            Volver
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  return label ? (
+    <button
+      disabled={disabled}
+      onClick={open}
+      className="mt-0.5 text-left text-xs font-medium text-estado-libre hover:underline"
+      title="Tocá para cambiar el descuento"
+    >
+      {label} (− {money(itemDiscount(item))})
+    </button>
+  ) : (
+    <button disabled={disabled} onClick={open} className="mt-0.5 text-xs text-brasa/80 hover:text-brasa hover:underline">
+      + descuento
+    </button>
   )
 }
 

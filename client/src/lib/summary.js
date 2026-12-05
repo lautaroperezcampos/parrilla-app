@@ -1,34 +1,23 @@
-import { addDays, paymentLabel, toISODate } from './format.js'
+import { DAY_START_HOUR, dayRangeToTimestamps, paymentLabel, workDayOf } from './format.js'
 
 // Resumen de ventas para imprimir (por ejemplo, la semana).
 //
 // Turnos: antes de las 17 h es "Mediodía" y desde las 17 h "Noche". Lo
-// cobrado de madrugada (antes de las 6) cuenta para la noche del día
+// cobrado de madrugada (antes de las 4) cuenta para la noche del día
 // anterior, así una noche que termina pasada la medianoche no se parte.
 
-export const SHIFT_START_HOUR = 6
 const NIGHT_FROM_HOUR = 17
 
 export function shiftOf(timestamp) {
-  const d = new Date(timestamp)
-  const hour = d.getHours()
-  if (hour < SHIFT_START_HOUR) {
-    d.setDate(d.getDate() - 1)
-    return { day: toISODate(d), shift: 'Noche' }
-  }
-  return { day: toISODate(d), shift: hour < NIGHT_FROM_HOUR ? 'Mediodía' : 'Noche' }
+  const hour = new Date(timestamp).getHours()
+  const night = hour < DAY_START_HOUR || hour >= NIGHT_FROM_HOUR
+  return { day: workDayOf(timestamp), shift: night ? 'Noche' : 'Mediodía' }
 }
 
-// Rango de horarios que corresponde a los días [from, to] contando
-// turnos: desde las 6 del primer día hasta las 6 del día siguiente al
-// último.
+// Rango de horarios de los días [from, to]: de las 4 de la mañana del
+// primer día a las 4 de la mañana del día siguiente al último.
 export function shiftRange(fromISO, toISO) {
-  const [fy, fm, fd] = fromISO.split('-').map(Number)
-  const [ty, tm, td] = addDays(toISO, 1).split('-').map(Number)
-  return {
-    start: new Date(fy, fm - 1, fd, SHIFT_START_HOUR).toISOString(),
-    end: new Date(ty, tm - 1, td, SHIFT_START_HOUR).toISOString()
-  }
+  return dayRangeToTimestamps(fromISO, toISO)
 }
 
 // sales: ventas cobradas [{ paid_at, total, payment_method }]

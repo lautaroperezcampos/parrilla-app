@@ -1,4 +1,13 @@
-import { adjustmentLabel, dateTimeLabel, money, paymentLabel, placeLabel, qty } from './format.js'
+import {
+  adjustmentLabel,
+  dateTimeLabel,
+  itemDiscount,
+  itemDiscountLabel,
+  money,
+  paymentLabel,
+  placeLabel,
+  qty
+} from './format.js'
 import { Ticket } from './escpos.js'
 import { shiftOf } from './summary.js'
 import { printsDirectly, sendToPrinter } from './printers.js'
@@ -53,6 +62,7 @@ const CSS = `
   .row { display: flex; justify-content: space-between; gap: 6px; }
   .item { font-size: 18px; font-weight: 900; margin: 5px 0; }
   .cancel { font-size: 18px; font-weight: 900; margin: 5px 0; text-decoration: underline; }
+  .note { font-size: 16px; font-weight: 900; margin: -3px 0 5px 14px; }
   .total { font-size: 22px; font-weight: 900; }
   .small { font-size: 12px; }
 `
@@ -83,8 +93,9 @@ function printHtml(title, body) {
   setTimeout(() => iframe.remove(), 1000)
 }
 
-// lines: [{ name, quantity }] — quantity negativa = algo que se sacó
-// después de haberlo mandado (sale como "ANULAR").
+// lines: [{ name, quantity, note, changed }] — quantity negativa = algo que
+// se sacó después de haberlo mandado (sale como "ANULAR"); changed = ya se
+// había mandado pero le cambiaron el comentario (sale como "CAMBIO").
 // Devuelve una promesa: en la app de escritorio, se resuelve cuando la
 // impresora recibió el ticket.
 export async function printComanda({ station, order, lines }) {
@@ -93,7 +104,8 @@ export async function printComanda({ station, order, lines }) {
     t.size('tall').line(orderOrigin(order)).size('normal').bold(false).line(dateTimeLabel(new Date()))
     t.align('left').separator().size('tall').bold(true)
     for (const l of lines) {
-      t.line(l.quantity > 0 ? `${qty(l.quantity)} x ${l.name}` : `ANULAR ${qty(-l.quantity)} x ${l.name}`)
+      t.line(comandaLine(l))
+      if (l.note) t.wrap(`> ${l.note}`, '   ')
     }
     t.size('normal').bold(false)
     if (order.notes) t.separator().bold(true).text('Nota: ').bold(false).line(order.notes)
@@ -101,10 +113,10 @@ export async function printComanda({ station, order, lines }) {
   }
 
   const items = lines
-    .map((l) =>
-      l.quantity > 0
-        ? `<p class="item">${qty(l.quantity)} x ${escape(l.name)}</p>`
-        : `<p class="cancel">ANULAR ${qty(-l.quantity)} x ${escape(l.name)}</p>`
+    .map(
+      (l) =>
+        `<p class="${l.quantity > 0 ? 'item' : 'cancel'}">${escape(comandaLine(l))}</p>` +
+        (l.note ? `<p class="note">&gt; ${escape(l.note)}</p>` : '')
     )
     .join('')
 
@@ -115,6 +127,11 @@ export async function printComanda({ station, order, lines }) {
      <hr>${items}
      ${order.notes ? `<hr><p><strong>Nota:</strong> ${escape(order.notes)}</p>` : ''}`
   )
+}
+
+function comandaLine(l) {
+  if (l.quantity < 0) return `ANULAR ${qty(-l.quantity)} x ${l.name}`
+  return `${l.changed ? 'CAMBIO ' : ''}${qty(l.quantity)} x ${l.name}`
 }
 
 // La cuenta para el cliente, con los ítems agrupados (las bebidas van en
@@ -132,7 +149,11 @@ export async function printBill(order) {
             (i) =>
               `<div class="row"><span>${qty(i.quantity)} x ${escape(i.product_name)}</span><span>${money(
                 i.quantity * i.unit_price
-              )}</span></div>`
+              )}</span></div>` +
+              (i.note ? `<p class="small">&nbsp;&nbsp;&nbsp;${escape(i.note)}</p>` : '') +
+              (itemDiscount(i) > 0
+                ? `<div class="row small"><span>&nbsp;&nbsp;&nbsp;${escape(itemDiscountLabel(i))}</span><span>- ${money(itemDiscount(i))}</span></div>`
+                : '')
           )
           .join('')
     )
@@ -280,7 +301,7 @@ export async function printSalesDetail({ sales }) {
             .map(
               (s) =>
                 `<div class="row"><strong>${hhmm(s.paid_at)} ${escape(shortPlace(s))} · ${escape(paymentLabel(s.payment_method))}</strong><strong>${money(s.total)}</strong></div>` +
-                (s.order_items ?? []).map((i) => `<p class="small">&nbsp;&nbsp;${qty(i.quantity)} x ${escape(i.product_name)}</p>`).join('')
+                (s.order_items ?? []).map((i) => `<p class="small">&nbsp;&nbsp;${qty(i.quantity)} x ${escape(i.product_name)}${i.note ? ` (${escape(i.note)})` : ''}${itemDiscount(i) > 0 ? ` · ${escape(itemDiscountLabel(i))} -${money(itemDiscount(i))}` : ''}</p>`).join('')
             )
             .join('')
       )
@@ -304,7 +325,11 @@ export function dayDetailTicket(d) {
     for (const s of sh.sales) {
       const head = `${hhmm(s.paid_at)} ${shortPlace(s)}`.padEnd(20) + (SHORT_PAYMENT[s.payment_method] ?? paymentLabel(s.payment_method)).padEnd(10)
       t.bold(true).line(head + money(s.total).padStart(18)).bold(false)
-      for (const i of s.order_items ?? []) t.line(`   ${qty(i.quantity)} x ${i.product_name}`.slice(0, 48))
+      for (const i of s.order_items ?? []) {
+        t.line(`   ${qty(i.quantity)} x ${i.product_name}`.slice(0, 48))
+        if (i.note) t.wrap(i.note, '       ')
+        if (itemDiscount(i) > 0) t.line(`       ${itemDiscountLabel(i)} -${money(itemDiscount(i))}`.slice(0, 48))
+      }
       if (adjustmentLabel(s)) t.line(`   ${adjustmentLabel(s)}`)
     }
   }
@@ -321,7 +346,14 @@ function billTicket(order) {
   t.align('left').separator()
   for (const g of groupItems(order.order_items)) {
     t.bold(true).line(g.label.toUpperCase()).bold(false)
-    for (const i of g.items) t.pair(`${qty(i.quantity)} x ${i.product_name}`, money(i.quantity * i.unit_price))
+    for (const i of g.items) {
+      t.pair(`${qty(i.quantity)} x ${i.product_name}`, money(i.quantity * i.unit_price))
+      if (i.note) t.wrap(i.note, '    ')
+      if (itemDiscount(i) > 0) {
+        const amount = `- ${money(itemDiscount(i))}`
+        t.line(`    ${itemDiscountLabel(i)}`.padEnd(48 - amount.length) + amount)
+      }
+    }
   }
   t.separator()
   if (adjustmentLabel(order)) {

@@ -171,6 +171,13 @@ agregan o sacan productos, el total se recalcula solo. Se puede quitar con
 **Quitar**. Aparece en la cuenta impresa y en el detalle de la venta, y los
 reportes y la caja usan el total ya con el ajuste.
 
+**Descuento en un producto solo:** abajo de cada producto del pedido,
+**+ descuento** (por % o por $). Ej: los ravioles con 10% menos. En la cuenta
+sale abajo de ese producto, así el cliente ve qué tuvo descuento. Si se suben
+o bajan las unidades, el descuento en % se recalcula solo; el de $ es para
+todo el renglón. Se puede usar junto con el descuento de toda la cuenta
+(primero se restan los de cada producto). Migración 007.
+
 ### App de escritorio (impresión directa con corte)
 
 En la compu de la caja, la que tiene la impresora de tickets, se usa el
@@ -195,7 +202,9 @@ celulares y otras compus se sigue usando la página; los datos son los mismos.
 
 ### Resumen y ventas impresas (Reportes)
 
-Se elige el período arriba ("Hoy", "7 días", fechas). Hay dos reportes y cada uno
+Se elige el período arriba: los atajos ("Hoy", "Ayer", "7 días"...) o
+cualquier fecha **desde / hasta** (ej. del 2 al 4: tres días). Si se ponen
+al revés, se acomodan solas. Hay dos reportes y cada uno
 sale en dos formatos: **Imprimir ticket** (la impresora de tickets) o
 **Descargar PDF (A4)**, un archivo prolijo para guardar en una carpeta o
 imprimir en hoja A4 en cualquier impresora común.
@@ -211,8 +220,10 @@ Los PDF se guardan con nombre y fecha, por ejemplo
 `Don Blas - Resumen 24-11-2026 al 30-11-2026.pdf`. En la app de escritorio
 pregunta dónde guardarlo; en el navegador va a Descargas.
 
-Turnos: antes de las 17 h es Mediodía y desde las 17 h, Noche. Lo cobrado de
-madrugada (antes de las 6) cuenta para la noche del día anterior.
+**El día va de 4 a 4 de la mañana**: lo cobrado entre las 00:00 y las 04:00
+cuenta para el día anterior (en Reportes, Ventas, el Inicio y los PDF), así
+la noche no se parte. Turnos: antes de las 17 h es Mediodía y desde las
+17 h, Noche (incluye la madrugada).
 
 ### Comandas e impresión de tickets
 
@@ -224,6 +235,11 @@ madrugada (antes de las 6) cuenta para la noche del día anterior.
   otra para la cocina, solo con lo **nuevo** desde la última vez. Si se sacó
   algo que ya se había mandado, sale como **ANULAR**. Al final pregunta si
   salieron bien: con **Aceptar** quedan como enviadas.
+- **Comentario por producto:** en el pedido, abajo de cada producto, **+ comentario**
+  (ej: Ensalada → "solo lechuga y tomate"). Sale abajo del producto en la
+  comanda y en la cuenta. Si se cambia después de mandarlo, la próxima comanda
+  lo manda como **CAMBIO**. Un producto con comentario va en su propio renglón:
+  si se agrega otro igual, sale aparte (puede pedirse distinto). Migración 007.
 - **Imprimir cuenta** imprime el detalle para el cliente, con las bebidas en
   su propio grupo y la leyenda "No válido como factura".
 - Las bebidas se cobran en la misma cuenta y se ven en pantalla, pero no

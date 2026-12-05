@@ -59,6 +59,23 @@ export class Ticket {
     return this.raw(0x1d, 0x21, { normal: 0x00, tall: 0x01, big: 0x11 }[kind])
   }
 
+  // Texto largo partido en renglones, cada uno con la sangría indicada.
+  wrap(text, indent = '', columns = COLUMNS) {
+    const room = columns - indent.length
+    let current = ''
+    for (const w of String(text).split(/\s+/).filter(Boolean)) {
+      const next = current ? `${current} ${w}` : w
+      if (next.length > room && current) {
+        this.line(indent + current)
+        current = w
+      } else {
+        current = next
+      }
+    }
+    if (current) this.line(indent + current.slice(0, room))
+    return this
+  }
+
   separator() {
     return this.line('-'.repeat(COLUMNS))
   }

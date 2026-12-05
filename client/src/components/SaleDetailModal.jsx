@@ -1,7 +1,17 @@
 import { useEffect, useState } from 'react'
 import Modal from './Modal.jsx'
 import { getOrder, voidOrder } from '../lib/api/orders.js'
-import { adjustmentLabel, dateTimeLabel, money, paymentLabel, placeLabel, qty } from '../lib/format.js'
+import {
+  adjustmentLabel,
+  dateTimeLabel,
+  itemDiscount,
+  itemDiscountLabel,
+  itemTotal,
+  money,
+  paymentLabel,
+  placeLabel,
+  qty
+} from '../lib/format.js'
 import { btnSecondary } from '../lib/ui.js'
 import { printBill } from '../lib/print.js'
 
@@ -56,8 +66,14 @@ export default function SaleDetailModal({ orderId, onClose, onVoided }) {
               <li key={i.id} className="flex justify-between px-3 py-2">
                 <span>
                   {qty(i.quantity)} × {i.product_name}
+                  {i.note && <span className="block text-xs italic text-carbon/60">{i.note}</span>}
+                  {itemDiscount(i) > 0 && (
+                    <span className="block text-xs text-estado-libre">
+                      {itemDiscountLabel(i)} (− {money(itemDiscount(i))})
+                    </span>
+                  )}
                 </span>
-                <span>{money(i.quantity * i.unit_price)}</span>
+                <span>{money(itemTotal(i))}</span>
               </li>
             ))}
             {adjustmentLabel(order) && (

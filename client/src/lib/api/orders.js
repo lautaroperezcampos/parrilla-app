@@ -117,6 +117,25 @@ export async function updateOrderItemQuantity(itemId, quantity) {
   if (error) throw error
 }
 
+// Comentario de un producto del pedido (ej: "solo lechuga y tomate").
+export async function setOrderItemNote(itemId, note) {
+  const { error } = await supabase
+    .from('order_items')
+    .update({ note: note?.trim() || null })
+    .eq('id', itemId)
+  if (error) throw error
+}
+
+// Descuento de un producto solo. kind: 'porcentaje' | 'monto' | null
+// (quitar). value: siempre positivo (10 = 10% o $10).
+export async function setOrderItemDiscount(itemId, kind, value) {
+  const { error } = await supabase
+    .from('order_items')
+    .update(kind ? { discount_kind: kind, discount_value: value } : { discount_kind: null, discount_value: 0 })
+    .eq('id', itemId)
+  if (error) throw error
+}
+
 export async function removeOrderItem(itemId) {
   const { error } = await supabase.from('order_items').delete().eq('id', itemId)
   if (error) throw error
@@ -179,7 +198,7 @@ export async function getSales({ start, end, paymentMethod }) {
 export async function getSalesWithItems({ start, end }) {
   const { data, error } = await supabase
     .from('orders')
-    .select('*, tables(number), order_items(product_name, quantity, unit_price)')
+    .select('*, tables(number), order_items(product_name, quantity, unit_price, note, discount_kind, discount_value)')
     .eq('status', 'pagado')
     .gte('paid_at', start)
     .lt('paid_at', end)
