@@ -137,10 +137,13 @@ Y abrí `http://localhost:5173`. El archivo `client/.env` tiene que tener
    llevar, bebidas sueltas). Desde el listado se puede ver el detalle y
    **anular** una venta cobrada por error (mientras la caja siga abierta).
 4. **Gastos:** cada compra o pago. Si se pagó con plata de la caja, marcalo
-   así se descuenta del efectivo esperado. Si es mercadería, elegí el
+   así se descuenta de lo que debería haber en la caja. Si es mercadería, elegí el
    producto y la cantidad, y el stock se suma solo.
-5. **Al cerrar: Caja → Cerrar caja**, contando el efectivo. La app muestra
-   si sobra o falta plata y guarda el cierre en el historial.
+5. **Al cerrar: Caja → Cerrar caja**, poniendo **todo sumado**: el efectivo
+   de la caja + lo de Mercado Pago / transferencias + débito + crédito. Se
+   compara con efectivo inicial + todas las ventas − gastos pagados con la
+   caja. La app muestra si sobra o falta plata, imprime el ticket de cierre y
+   lo guarda en el historial.
 6. **Dashboard** para el resumen del día y **Reportes** para ver cualquier
    período: ventas, gastos, lo más vendido, medios de pago y margen.
 
@@ -226,6 +229,19 @@ la noche no se parte. Turnos: antes de las 17 h es Mediodía y desde las
 17 h, Noche (incluye la madrugada).
 
 ### Comandas e impresión de tickets
+
+- **Pantalla del pedido:** ocupa toda la ventana y muestra el nombre entero
+  de cada producto. La cantidad va en un cuadrito de color (cada número tiene
+  su color: 1 naranja, 2 azul, 3 verde...) para repasar el pedido rápido.
+- **Mostrador:** en un pedido de mostrador se pone el **nombre o seña** (ej.
+  "García, moto roja") y la **hora de retiro**. Salen grandes en la comanda
+  ("RETIRA 21:30") y el nombre también en la cuenta. Migración 008.
+- **Producto en las dos comandas:** en Stock → Editar → Comanda, la opción
+  **Parrilla y cocina** (ej. matambre a la pizza) lo manda a las dos.
+- **Logo:** la cuenta sale con el logo de Don Blas arriba.
+- **Cierre de caja:** al cerrar la caja sale un ticket con el efectivo
+  inicial, las ventas por medio de pago, los gastos, lo que debería haber, lo
+  contado y la diferencia. Se puede reimprimir desde "Cierres anteriores".
 
 - Cada producto tiene **"¿Dónde se prepara?"** (Stock → Editar): **Parrilla**,
   **Cocina** o **No sale en comanda** (bebidas). La migración 003 lo asigna

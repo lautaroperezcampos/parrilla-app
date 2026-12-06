@@ -105,6 +105,15 @@ export class Ticket {
     return this
   }
 
+  // Imagen en blanco y negro (ej. el logo). raster: { width, height, data }
+  // con 8 puntos por byte, fila por fila (ver lib/logo.js).
+  image(raster) {
+    const bytesPerRow = Math.ceil(raster.width / 8)
+    this.raw(0x1d, 0x76, 0x30, 0x00, bytesPerRow & 0xff, bytesPerRow >> 8, raster.height & 0xff, raster.height >> 8)
+    for (const b of raster.data) this.bytes.push(b)
+    return this
+  }
+
   // Corta el papel después de avanzar un poco (para que el corte no
   // quede pegado al texto).
   cut() {

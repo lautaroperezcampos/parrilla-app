@@ -12,12 +12,13 @@ import {
   setOrderItemDiscount,
   setOrderItemNote,
   setOrderNotes,
+  setOrderPickup,
   setOrderStatus,
   updateOrderItemQuantity
 } from '../lib/api/orders.js'
 import { getProducts } from '../lib/api/products.js'
 import { adjustmentLabel, itemDiscount, itemDiscountLabel, itemTotal, money, qty, PAYMENT_METHODS } from '../lib/format.js'
-import { groupItems, printBill, printComanda, stationOf, STATIONS } from '../lib/print.js'
+import { goesTo, groupItems, printBill, printComanda, stationName, stationOf, STATIONS } from '../lib/print.js'
 import { printsDirectly } from '../lib/printers.js'
 import { btnPrimary, btnSecondary, btnSmall, inputClass } from '../lib/ui.js'
 
@@ -103,7 +104,7 @@ export default function OrderEditor({ orderId, onClose }) {
     if (!(newQuantity > 0)) {
       if (stationOf(item) && Number(item.sent_quantity) > 0) {
         const ok = confirm(
-          `"${item.product_name}" ya se mandó a ${STATIONS[stationOf(item)].toLowerCase()}. ¿Sacarlo igual? Avisá para que no lo preparen.`
+          `"${item.product_name}" ya se mandó a ${stationName(stationOf(item))}. ¿Sacarlo igual? Avisá para que no lo preparen.`
         )
         if (!ok) return
       }
@@ -118,7 +119,7 @@ export default function OrderEditor({ orderId, onClose }) {
       .map((station) => ({
         station,
         lines: order.order_items
-          .filter((i) => stationOf(i) === station && (pendingOf(i) !== 0 || noteChanged(i)))
+          .filter((i) => goesTo(i, station) && (pendingOf(i) !== 0 || noteChanged(i)))
           .map((i) =>
             pendingOf(i) !== 0
               ? { name: i.product_name, quantity: pendingOf(i), note: i.note }
@@ -194,18 +195,18 @@ export default function OrderEditor({ orderId, onClose }) {
     ? 'Pedido'
     : order.table_id
       ? `Mesa ${order.tables?.number}`
-      : `Mostrador · pedido #${order.id}`
+      : `Mostrador · pedido #${order.id}${order.customer_name ? ` · ${order.customer_name}` : ''}`
 
   const closed = order && ['pagado', 'cancelado'].includes(order.status)
 
   return (
-    <Modal title={title} onClose={handleClose} size="xl">
+    <Modal title={title} onClose={handleClose} size="full">
       {!order ? (
         <p className="text-sm text-carbon/50">{errorMsg || 'Cargando...'}</p>
       ) : closed ? (
         <p className="text-sm text-carbon/60">Este pedido ya está cerrado.</p>
       ) : (
-        <div className="grid gap-5 md:grid-cols-[1fr_340px]">
+        <div className="grid gap-5 md:grid-cols-[1fr_420px] xl:grid-cols-[1fr_480px]">
           {/* Productos para agregar */}
           <div>
             <input
@@ -232,7 +233,7 @@ export default function OrderEditor({ orderId, onClose }) {
                 No hay productos para vender. Cargalos en Stock (marcá "Se vende en la carta").
               </p>
             ) : (
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
                 {visibleProducts.map((p) => (
                   <button
                     key={p.id}
@@ -250,6 +251,13 @@ export default function OrderEditor({ orderId, onClose }) {
 
           {/* Detalle del pedido */}
           <div className="flex flex-col gap-4">
+            {!order.table_id && (
+              <PickupFields
+                key={order.id}
+                order={order}
+                onSave={(fields) => run(() => setOrderPickup(orderId, fields))}
+              />
+            )}
             <div className="flex flex-wrap gap-1.5">
               {STATUS_STEPS.map((s) => (
                 <button
@@ -279,7 +287,7 @@ export default function OrderEditor({ orderId, onClose }) {
                   {group.items.map((item) => (
                     <li key={item.id} className="flex items-center gap-2 px-3 py-2 text-sm">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium">{item.product_name}</p>
+                        <p className="font-medium leading-snug">{item.product_name}</p>
                         <p className="text-xs text-carbon/50">
                           {qty(item.quantity)} × {money(item.unit_price)}
                           {group.station && pendingOf(item) > 0 && (
@@ -531,6 +539,15 @@ function AdjustmentPanel({ order, busy, onApply, onClose }) {
   )
 }
 
+// Color de fondo de la cantidad: cada número tiene su color, así al
+// repasar el pedido se ve enseguida cuántos van de cada cosa.
+const QTY_COLORS = ['#D9531E', '#2F6FB0', '#2E8B57', '#7B4FA6', '#C0392B', '#B7791F']
+
+function qtyColor(value) {
+  const n = Math.round(Number(value))
+  return n >= 1 ? QTY_COLORS[Math.min(n, QTY_COLORS.length) - 1] : '#6B6259'
+}
+
 // Permite escribir cantidades con decimales (ej. 0.5 kg de vacío).
 function QuantityInput({ value, disabled, onCommit }) {
   const [text, setText] = useState(String(Number(value)))
@@ -549,7 +566,8 @@ function QuantityInput({ value, disabled, onCommit }) {
     <input
       inputMode="decimal"
       disabled={disabled}
-      className="w-12 rounded border border-carbon/15 px-1 py-1 text-center text-xs"
+      style={{ backgroundColor: qtyColor(value) }}
+      className="h-9 w-11 rounded-md border-0 px-1 text-center text-base font-bold text-white"
       value={text}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
@@ -693,6 +711,42 @@ function ItemDiscount({ item, disabled, onApply }) {
     <button disabled={disabled} onClick={open} className="mt-0.5 text-xs text-brasa/80 hover:text-brasa hover:underline">
       + descuento
     </button>
+  )
+}
+
+// Pedido de mostrador: a nombre de quién es y a qué hora lo vienen a
+// buscar. Sale grande en la comanda, así la cocina se guía con la hora.
+function PickupFields({ order, onSave }) {
+  const [name, setName] = useState(order.customer_name ?? '')
+  const [time, setTime] = useState(order.pickup_time ? String(order.pickup_time).slice(0, 5) : '')
+
+  return (
+    <div className="grid grid-cols-[1fr_auto] gap-2 rounded-md bg-crema p-3">
+      <div>
+        <label className="text-xs text-carbon/60">Nombre o seña del pedido</label>
+        <input
+          className={inputClass}
+          maxLength={60}
+          placeholder="Ej: García, el de la moto roja"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => name.trim() !== (order.customer_name ?? '') && onSave({ customer_name: name })}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        />
+      </div>
+      <div>
+        <label className="text-xs text-carbon/60">Lo retiran a las</label>
+        <input
+          type="time"
+          className={`${inputClass} w-32`}
+          value={time}
+          onChange={(e) => setTime(e.target.value)}
+          onBlur={() =>
+            time !== (order.pickup_time ? String(order.pickup_time).slice(0, 5) : '') && onSave({ pickup_time: time })
+          }
+        />
+      </div>
+    </div>
   )
 }
 

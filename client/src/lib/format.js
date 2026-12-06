@@ -99,6 +99,11 @@ export function placeLabel(order) {
   return number != null ? `Mesa ${number}` : 'Mostrador'
 }
 
+// Pedido de mostrador: hora de retiro "21:30" (o null).
+export function pickupLabel(order) {
+  return order?.pickup_time ? String(order.pickup_time).slice(0, 5) : null
+}
+
 // "Descuento 10%", "Recargo", o null si el pedido no tiene ajuste.
 // El monto del ajuste es total - subtotal.
 export function adjustmentLabel(order) {

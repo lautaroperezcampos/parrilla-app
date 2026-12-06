@@ -60,7 +60,7 @@ export default function Dashboard() {
         <StatCard label="Gastos de hoy" value={money(todayReport.gastos_total)} />
         <StatCard label="Ventas − gastos" value={money(profit)} />
         <StatCard
-          label="Efectivo en caja"
+          label="Caja (todo sumado)"
           value={cashSummary ? money(cashSummary.esperado) : 'Caja cerrada'}
         />
         <StatCard label="Mesas ocupadas" value={`${data.occupied} / ${data.tablesCount}`} />

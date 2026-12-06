@@ -84,6 +84,16 @@ export async function setOrderNotes(id, notes) {
   if (error) throw error
 }
 
+// Pedido de mostrador: nombre (o algo para reconocerlo) y hora de retiro.
+// fields: { customer_name?, pickup_time? } ("21:30" o vacío).
+export async function setOrderPickup(id, fields) {
+  const update = {}
+  if ('customer_name' in fields) update.customer_name = fields.customer_name?.trim() || null
+  if ('pickup_time' in fields) update.pickup_time = fields.pickup_time || null
+  const { error } = await supabase.from('orders').update(update).eq('id', id)
+  if (error) throw error
+}
+
 export async function cancelOrder(id) {
   return setOrderStatus(id, 'cancelado')
 }

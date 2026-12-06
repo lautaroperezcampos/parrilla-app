@@ -86,7 +86,9 @@ export default function Ventas() {
                 onClick={() => setEditingOrderId(o.id)}
                 className="rounded border border-carbon/15 bg-white px-3 py-1 text-xs hover:bg-crema"
               >
-                #{o.id} · {money(o.total)}
+                #{o.id}
+                {o.customer_name ? ` · ${o.customer_name}` : ''}
+                {o.pickup_time ? ` · retira ${String(o.pickup_time).slice(0, 5)}` : ''} · {money(o.total)}
               </button>
             ))}
           </div>

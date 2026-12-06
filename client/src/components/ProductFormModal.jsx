@@ -90,6 +90,7 @@ export default function ProductFormModal({ product, categories, onSave, onClose 
             <option value="">No sale en comanda (bebidas y otros)</option>
             <option value="parrilla">Parrilla</option>
             <option value="cocina">Cocina</option>
+            <option value="ambas">Parrilla y cocina (sale en las dos comandas)</option>
           </select>
         </div>
 

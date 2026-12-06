@@ -5,10 +5,12 @@ import {
   itemDiscountLabel,
   money,
   paymentLabel,
+  pickupLabel,
   placeLabel,
   qty
 } from './format.js'
 import { Ticket } from './escpos.js'
+import { loadLogoRaster } from './logo.js'
 import { shiftOf } from './summary.js'
 import { printsDirectly, sendToPrinter } from './printers.js'
 
@@ -31,12 +33,25 @@ export const STATIONS = {
 // estación (bebidas y otros) no sale en ninguna comanda.
 const GROUPS = [
   { station: 'parrilla', label: 'Parrilla' },
+  { station: 'ambas', label: 'Parrilla y cocina' },
   { station: 'cocina', label: 'Cocina' },
   { station: null, label: 'Bebidas' }
 ]
 
 export function stationOf(item) {
   return item.products?.print_station ?? null
+}
+
+// ¿Este producto sale en la comanda de esa estación? Los de "ambas" (ej.
+// matambre a la pizza) salen en la de parrilla y en la de cocina.
+export function goesTo(item, station) {
+  const s = stationOf(item)
+  return s === station || s === 'ambas'
+}
+
+// "parrilla", "cocina" o "parrilla y cocina", para los avisos.
+export function stationName(station) {
+  return station === 'ambas' ? 'parrilla y cocina' : STATIONS[station]?.toLowerCase() ?? ''
 }
 
 export function groupItems(items) {
@@ -65,6 +80,7 @@ const CSS = `
   .note { font-size: 16px; font-weight: 900; margin: -3px 0 5px 14px; }
   .total { font-size: 22px; font-weight: 900; }
   .small { font-size: 12px; }
+  .logo { display: block; width: 30mm; margin: 0 auto 2mm; filter: grayscale(1) contrast(1.3); }
 `
 
 function escape(text) {
@@ -88,9 +104,16 @@ function printHtml(title, body) {
     `<!doctype html><html><head><meta charset="utf-8"><title>${escape(title)}</title><style>${CSS}</style></head><body>${body}</body></html>`
   )
   doc.close()
-  iframe.contentWindow.focus()
-  iframe.contentWindow.print()
-  setTimeout(() => iframe.remove(), 1000)
+  const print = () => {
+    iframe.contentWindow.focus()
+    iframe.contentWindow.print()
+    setTimeout(() => iframe.remove(), 1000)
+  }
+  // Si hay imágenes (el logo), espera a que carguen, como mucho 2 segundos.
+  const pending = [...doc.images].filter((img) => !img.complete)
+  if (pending.length === 0) return print()
+  const loaded = Promise.all(pending.map((img) => new Promise((ok) => (img.onload = img.onerror = ok))))
+  Promise.race([loaded, new Promise((ok) => setTimeout(ok, 2000))]).then(print)
 }
 
 // lines: [{ name, quantity, note, changed }] — quantity negativa = algo que
@@ -101,7 +124,10 @@ function printHtml(title, body) {
 export async function printComanda({ station, order, lines }) {
   if (printsDirectly()) {
     const t = new Ticket().align('center').size('big').bold(true).line(STATIONS[station].toUpperCase())
-    t.size('tall').line(orderOrigin(order)).size('normal').bold(false).line(dateTimeLabel(new Date()))
+    t.size('tall').line(orderOrigin(order))
+    if (order.customer_name) t.line(order.customer_name.toUpperCase())
+    if (pickupLabel(order)) t.size('big').line(`RETIRA ${pickupLabel(order)}`)
+    t.size('normal').bold(false).line(dateTimeLabel(new Date()))
     t.align('left').separator().size('tall').bold(true)
     for (const l of lines) {
       t.line(comandaLine(l))
@@ -124,6 +150,8 @@ export async function printComanda({ station, order, lines }) {
     `Comanda ${STATIONS[station]}`,
     `<h1>${escape(STATIONS[station].toUpperCase())}</h1>
      <p class="center"><strong>${escape(orderOrigin(order))}</strong> · ${escape(dateTimeLabel(new Date()))}</p>
+     ${order.customer_name ? `<p class="center item">${escape(order.customer_name.toUpperCase())}</p>` : ''}
+     ${pickupLabel(order) ? `<h1>RETIRA ${escape(pickupLabel(order))}</h1>` : ''}
      <hr>${items}
      ${order.notes ? `<hr><p><strong>Nota:</strong> ${escape(order.notes)}</p>` : ''}`
   )
@@ -138,7 +166,7 @@ function comandaLine(l) {
 // su propio grupo). Si la venta ya se cobró, sale con la fecha del cobro
 // y el medio de pago.
 export async function printBill(order) {
-  if (printsDirectly()) return sendToPrinter('cuenta', billTicket(order))
+  if (printsDirectly()) return sendToPrinter('cuenta', billTicket(order, await loadLogoRaster()))
 
   const rows = groupItems(order.order_items)
     .map(
@@ -161,8 +189,10 @@ export async function printBill(order) {
 
   printHtml(
     'Cuenta',
-    `<h1>PARRILLA DON BLAS</h1>
+    `<img class="logo" src="${window.location.origin}/logo.png" alt="">
+     <h1>PARRILLA DON BLAS</h1>
      <p class="center">${escape(orderOrigin(order))} · ${escape(dateTimeLabel(order.paid_at ?? new Date()))}</p>
+     ${order.customer_name ? `<p class="center">${escape(order.customer_name)}</p>` : ''}
      ${order.paid_at ? `<p class="center">Venta #${order.id}</p>` : ''}
      <hr>${rows}<hr>
      ${
@@ -338,10 +368,14 @@ export function dayDetailTicket(d) {
 }
 
 // La misma cuenta en ESC/POS, para la app de escritorio.
-function billTicket(order) {
-  const t = new Ticket().align('center').size('big').bold(true).line('DON BLAS')
-  t.size('normal').line('PARRILLA & PARADOR').bold(false)
+// logo: el logo ya preparado (lib/logo.js); si no está, sale el nombre.
+export function billTicket(order, logo = null) {
+  const t = new Ticket().align('center')
+  if (logo) t.image(logo).line().bold(true)
+  else t.size('big').bold(true).line('DON BLAS').size('normal')
+  t.line('PARRILLA & PARADOR').bold(false)
   t.line(`${orderOrigin(order)} · ${dateTimeLabel(order.paid_at ?? new Date())}`)
+  if (order.customer_name) t.line(order.customer_name)
   if (order.paid_at) t.line(`Venta #${order.id}`)
   t.align('left').separator()
   for (const g of groupItems(order.order_items)) {
@@ -365,4 +399,53 @@ function billTicket(order) {
   if (order.payment_method) t.line(`Pago: ${paymentLabel(order.payment_method)}`)
   t.separator().align('center').line('NO VÁLIDO COMO FACTURA').line('¡Gracias por su visita!')
   return t.cut()
+}
+
+// Ticket de CIERRE DE CAJA: lo que entró, lo que salió, lo que debería
+// haber y lo que se contó. session: la caja (cerrada); summary:
+// cash_session_summary de esa caja.
+export async function printCashClose({ session, summary }) {
+  const diff = Number(session.difference ?? 0)
+  const diffText = diff === 0 ? 'Da justo' : diff > 0 ? 'Sobra' : 'Falta'
+  const gastos = Number(summary.gastos_caja ?? 0)
+
+  if (printsDirectly()) {
+    const t = new Ticket().align('center').size('big').bold(true).line('DON BLAS')
+    t.size('tall').line('CIERRE DE CAJA').size('normal').bold(false)
+    t.line(`Impreso: ${dateTimeLabel(new Date())}`).align('left').separator()
+    t.pair('Apertura', dateTimeLabel(session.opened_at))
+    t.pair('Cierre', dateTimeLabel(session.closed_at))
+    t.separator()
+    t.pair('Efectivo inicial', money(summary.opening_amount))
+    t.bold(true).pair(`Ventas (${summary.ventas_cantidad})`, money(summary.ventas_total)).bold(false)
+    for (const m of summary.por_metodo ?? []) {
+      t.pair(`- ${paymentLabel(m.metodo)} (${m.cantidad})`, money(m.total))
+    }
+    t.pair('Gastos pagados con la caja', `- ${money(gastos)}`)
+    t.separator().bold(true)
+    t.pair('Debería haber (todo sumado)', money(session.expected_amount))
+    t.pair('Contado (todo sumado)', money(session.counted_amount))
+    t.separator().size('tall').pair(`DIFERENCIA: ${diffText}`, money(Math.abs(diff))).size('normal').bold(false)
+    if (session.notes) t.separator().bold(true).text('Notas: ').bold(false).line(session.notes)
+    t.separator().align('center').line('Firma: ____________________')
+    return sendToPrinter('cuenta', t.cut())
+  }
+
+  const row = (l, r, cls = '') => `<div class="row ${cls}"><span>${escape(l)}</span><span>${escape(r)}</span></div>`
+  printHtml(
+    'Cierre de caja',
+    `<h1>DON BLAS</h1><p class="center"><strong>CIERRE DE CAJA</strong></p>
+     <p class="center small">Impreso: ${escape(dateTimeLabel(new Date()))}</p><hr>
+     ${row('Apertura', dateTimeLabel(session.opened_at))}
+     ${row('Cierre', dateTimeLabel(session.closed_at))}<hr>
+     ${row('Efectivo inicial', money(summary.opening_amount))}
+     ${row(`Ventas (${summary.ventas_cantidad})`, money(summary.ventas_total))}
+     ${(summary.por_metodo ?? []).map((m) => row(`  ${paymentLabel(m.metodo)} (${m.cantidad})`, money(m.total), 'small')).join('')}
+     ${row('Gastos de la caja', `- ${money(gastos)}`)}<hr>
+     ${row('Debería haber', money(session.expected_amount))}
+     ${row('Contado', money(session.counted_amount))}<hr>
+     ${row(`DIFERENCIA: ${diffText}`, money(Math.abs(diff)), 'total')}
+     ${session.notes ? `<hr><p><strong>Notas:</strong> ${escape(session.notes)}</p>` : ''}
+     <hr><p class="center">Firma: ____________________</p>`
+  )
 }

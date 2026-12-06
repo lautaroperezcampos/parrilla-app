@@ -7,7 +7,8 @@ import {
   openCashSession
 } from '../lib/api/cash.js'
 import { dateTimeLabel, money, paymentLabel } from '../lib/format.js'
-import { btnPrimary, card, inputClass, labelClass } from '../lib/ui.js'
+import { printCashClose } from '../lib/print.js'
+import { btnPrimary, btnSmall, card, inputClass, labelClass } from '../lib/ui.js'
 
 export default function Caja() {
   const [session, setSession] = useState(null)
@@ -18,6 +19,7 @@ export default function Caja() {
   const [amount, setAmount] = useState('')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
+  const [printMsg, setPrintMsg] = useState('')
 
   async function loadAll() {
     setErrorMsg('')
@@ -52,15 +54,27 @@ export default function Caja() {
     setBusy(true)
     setErrorMsg('')
     try {
-      if (session) await closeCashSession(value, notes)
-      else await openCashSession(value, notes)
+      const closed = session ? await closeCashSession(value, notes) : null
+      if (!session) await openCashSession(value, notes)
       setAmount('')
       setNotes('')
       await loadAll()
+      // Al cerrar, sale el ticket de cierre solo.
+      if (closed) await printClose(closed)
     } catch (err) {
       setErrorMsg(err.message)
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function printClose(closedSession) {
+    setPrintMsg('')
+    try {
+      await printCashClose({ session: closedSession, summary: await getCashSummary(closedSession.id) })
+      setPrintMsg('Ticket de cierre enviado a la impresora')
+    } catch (err) {
+      setErrorMsg('No se pudo imprimir el ticket de cierre: ' + err.message)
     }
   }
 
@@ -70,10 +84,12 @@ export default function Caja() {
     <div>
       <h2 className="text-2xl text-carbon">Caja</h2>
       <p className="mt-1 text-sm text-carbon/60">
-        Abrí la caja al empezar el turno con el efectivo inicial, y cerrala al final contando la plata.
+        Abrí la caja al empezar el turno con el efectivo inicial. Al cerrarla, poné todo lo que entró sumado:
+        el efectivo de la caja + lo de Mercado Pago / transferencias + débito + crédito.
       </p>
 
       {errorMsg && <p className="mt-4 text-sm text-estado-ocupada">{errorMsg}</p>}
+      {printMsg && !errorMsg && <p className="mt-4 text-sm text-estado-libre">{printMsg}</p>}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         {session && summary && (
@@ -93,7 +109,7 @@ export default function Caja() {
               ))}
               <Row label="Gastos pagados con la caja" value={`− ${money(summary.gastos_caja)}`} />
               <div className="border-t border-carbon/10 pt-2">
-                <Row label="Efectivo que debería haber" value={money(summary.esperado)} strong />
+                <Row label="Debería haber (todo sumado)" value={money(summary.esperado)} strong />
               </div>
             </dl>
           </div>
@@ -103,7 +119,7 @@ export default function Caja() {
           <h3 className="text-lg">{session ? 'Cerrar caja' : 'Abrir caja'}</h3>
           <div>
             <label className={labelClass}>
-              {session ? 'Efectivo contado en la caja' : 'Efectivo inicial (cambio)'}
+              {session ? 'Total contado (efectivo + Mercado Pago + tarjetas)' : 'Efectivo inicial (cambio)'}
             </label>
             <input
               type="number"
@@ -138,10 +154,11 @@ export default function Caja() {
                 <th className="px-4 py-3">Apertura</th>
                 <th className="px-4 py-3">Cierre</th>
                 <th className="px-4 py-3 text-right">Inicial</th>
-                <th className="px-4 py-3 text-right">Esperado</th>
+                <th className="px-4 py-3 text-right">Debería haber</th>
                 <th className="px-4 py-3 text-right">Contado</th>
                 <th className="px-4 py-3 text-right">Diferencia</th>
                 <th className="px-4 py-3">Notas</th>
+                <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody>
@@ -160,6 +177,11 @@ export default function Caja() {
                     {money(s.difference)}
                   </td>
                   <td className="px-4 py-3 text-carbon/60">{s.notes ?? ''}</td>
+                  <td className="px-4 py-3 text-right">
+                    <button onClick={() => printClose(s)} className={btnSmall}>
+                      Imprimir ticket
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
