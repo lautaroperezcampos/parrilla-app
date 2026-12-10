@@ -6,7 +6,9 @@ import {
   itemDiscount,
   itemDiscountLabel,
   money as formatMoney,
+  paymentDetail,
   paymentLabel,
+  paymentParts,
   placeLabel,
   qty
 } from './format.js'
@@ -342,7 +344,7 @@ export async function downloadSalesDetailPdf({ from, to, sales }) {
               (itemDiscount(i) > 0 ? ` - ${itemDiscountLabel(i)} -${money(itemDiscount(i))}` : '')
           )
           if (adjustmentLabel(s)) items.push(`${adjustmentLabel(s)} (subtotal ${money(s.subtotal)})`)
-          return [hhmm(s.paid_at), placeLabel(s), clean(items.join('\n')), paymentLabel(s.payment_method), money(s.total)]
+          return [hhmm(s.paid_at), placeLabel(s), clean(items.join('\n')), clean(paymentDetail(s)), money(s.total)]
         }),
         foot: [['', '', `Total ${sh.shift.toLowerCase()}`, '', money(sh.total)]],
         rowPageBreak: 'avoid',
@@ -361,10 +363,12 @@ export async function downloadSalesDetailPdf({ from, to, sales }) {
     const methods = new Map()
     for (const sh of d.shifts) {
       for (const s of sh.sales) {
-        const m = methods.get(s.payment_method) ?? { label: paymentLabel(s.payment_method), count: 0, total: 0 }
-        m.count += 1
-        m.total += Number(s.total)
-        methods.set(s.payment_method, m)
+        for (const part of paymentParts(s)) {
+          const m = methods.get(part.method) ?? { label: paymentLabel(part.method), count: 0, total: 0 }
+          m.count += 1
+          m.total += part.amount
+          methods.set(part.method, m)
+        }
       }
     }
     y = section(doc, y, 'Medios de pago del día')

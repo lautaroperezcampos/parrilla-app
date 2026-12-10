@@ -1,4 +1,4 @@
-import { DAY_START_HOUR, dayRangeToTimestamps, paymentLabel, workDayOf } from './format.js'
+import { DAY_START_HOUR, dayRangeToTimestamps, paymentLabel, paymentParts, workDayOf } from './format.js'
 
 // Resumen de ventas para imprimir (por ejemplo, la semana).
 //
@@ -35,10 +35,12 @@ export function summarizeSales(sales) {
     row.total += Number(s.total)
     shifts.set(key, row)
 
-    const m = methods.get(s.payment_method) ?? { label: paymentLabel(s.payment_method), count: 0, total: 0 }
-    m.count += 1
-    m.total += Number(s.total)
-    methods.set(s.payment_method, m)
+    for (const part of paymentParts(s)) {
+      const m = methods.get(part.method) ?? { label: paymentLabel(part.method), count: 0, total: 0 }
+      m.count += 1
+      m.total += part.amount
+      methods.set(part.method, m)
+    }
   }
 
   const order = { Mediodía: 0, Noche: 1 }

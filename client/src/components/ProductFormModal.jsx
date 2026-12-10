@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Modal from './Modal.jsx'
+import { STOCK_ENABLED } from '../lib/features.js'
 
 const UNIDADES = ['unidad', 'kg', 'litro', 'porción']
 
@@ -13,7 +14,7 @@ export default function ProductFormModal({ product, categories, onSave, onClose 
     min_stock: product?.min_stock ?? 0,
     cost_price: product?.cost_price ?? 0,
     sale_price: product?.sale_price ?? 0,
-    track_stock: product?.track_stock ?? true,
+    track_stock: product?.track_stock ?? STOCK_ENABLED,
     is_sellable: product?.is_sellable ?? true,
     print_station: product?.print_station ?? ''
   })
@@ -109,7 +110,7 @@ export default function ProductFormModal({ product, categories, onSave, onClose 
               ))}
             </select>
           </div>
-          <div>
+          {STOCK_ENABLED && <div>
             <label className="text-xs text-carbon/60">Stock inicial</label>
             <input
               type="number"
@@ -119,10 +120,10 @@ export default function ProductFormModal({ product, categories, onSave, onClose 
               onChange={(e) => update('stock', e.target.value)}
               disabled={!!product}
             />
-          </div>
+          </div>}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        {STOCK_ENABLED && <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="text-xs text-carbon/60">Stock mínimo</label>
             <input
@@ -144,7 +145,7 @@ export default function ProductFormModal({ product, categories, onSave, onClose 
               Descontar stock al vender
             </label>
           </div>
-        </div>
+        </div>}
 
         <label className="flex items-center gap-2 text-xs text-carbon/70">
           <input

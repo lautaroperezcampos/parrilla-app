@@ -8,8 +8,10 @@ import {
   registerStockMovement
 } from '../lib/api/products.js'
 import ProductFormModal from '../components/ProductFormModal.jsx'
+import SearchInput from '../components/SearchInput.jsx'
 import StockMovementModal from '../components/StockMovementModal.jsx'
 import StockHistoryModal from '../components/StockHistoryModal.jsx'
+import { STOCK_ENABLED } from '../lib/features.js'
 import { money, qty } from '../lib/format.js'
 import { btnPrimary, btnSmall, card, emptyBox, inputClass } from '../lib/ui.js'
 
@@ -75,7 +77,7 @@ export default function Stock() {
   }
 
   function estadoStock(p) {
-    if (!p.track_stock) return null
+    if (!STOCK_ENABLED || !p.track_stock) return null
     if (p.stock <= 0) return { label: 'Sin stock', className: 'bg-estado-ocupada/10 text-estado-ocupada' }
     if (p.stock <= p.min_stock) return { label: 'Stock bajo', className: 'bg-estado-preparacion/10 text-estado-preparacion' }
     return null
@@ -90,9 +92,9 @@ export default function Stock() {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl text-carbon">Stock</h2>
+          <h2 className="text-2xl text-carbon">{STOCK_ENABLED ? 'Stock' : 'Carta'}</h2>
           <p className="mt-1 text-sm text-carbon/60">
-            Productos, cantidades disponibles y movimientos.
+            {STOCK_ENABLED ? 'Productos, cantidades disponibles y movimientos.' : 'Productos y precios.'}
           </p>
         </div>
         <button onClick={() => setEditingProduct({})} className={btnPrimary}>
@@ -101,16 +103,13 @@ export default function Stock() {
       </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <input
-          className={`${inputClass} max-w-xs`}
-          placeholder="Buscar producto..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <label className="flex items-center gap-2 text-sm text-carbon/70">
-          <input type="checkbox" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} />
-          Solo stock bajo
-        </label>
+        <SearchInput value={search} onChange={setSearch} className="w-full max-w-xs" />
+        {STOCK_ENABLED && (
+          <label className="flex items-center gap-2 text-sm text-carbon/70">
+            <input type="checkbox" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} />
+            Solo stock bajo
+          </label>
+        )}
       </div>
 
       {errorMsg && <p className="mt-4 text-sm text-estado-ocupada">{errorMsg}</p>}
@@ -128,10 +127,10 @@ export default function Stock() {
               <tr className="border-b border-carbon/10 text-left text-xs text-carbon/50">
                 <th className="px-4 py-3">Producto</th>
                 <th className="px-4 py-3">Categoría</th>
-                <th className="px-4 py-3">Stock</th>
+                {STOCK_ENABLED && <th className="px-4 py-3">Stock</th>}
                 <th className="px-4 py-3">Compra</th>
                 <th className="px-4 py-3">Venta</th>
-                <th className="px-4 py-3">Estado</th>
+                {STOCK_ENABLED && <th className="px-4 py-3">Estado</th>}
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
@@ -145,21 +144,23 @@ export default function Stock() {
                       {!p.is_sellable && <span className="ml-2 text-xs text-carbon/40">(insumo)</span>}
                     </td>
                     <td className="px-4 py-3 text-carbon/60">{p.categories?.name ?? '—'}</td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      {p.track_stock ? `${qty(p.stock)} ${p.unit}` : '—'}
-                    </td>
+                    {STOCK_ENABLED && (
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {p.track_stock ? `${qty(p.stock)} ${p.unit}` : '—'}
+                      </td>
+                    )}
                     <td className="px-4 py-3 text-carbon/60">{money(p.cost_price)}</td>
                     <td className="px-4 py-3">{p.is_sellable ? money(p.sale_price) : '—'}</td>
-                    <td className="px-4 py-3">
+                    {STOCK_ENABLED && <td className="px-4 py-3">
                       {estado && (
                         <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${estado.className}`}>
                           {estado.label}
                         </span>
                       )}
-                    </td>
+                    </td>}
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1.5">
-                        {p.track_stock && (
+                        {STOCK_ENABLED && p.track_stock && (
                           <>
                             <button onClick={() => setMovement({ product: p, type: 'entrada' })} className={btnSmall}>
                               + Entrada

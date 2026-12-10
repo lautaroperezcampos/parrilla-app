@@ -3,6 +3,7 @@ import { Routes, Route } from 'react-router-dom'
 import Sidebar from './components/Sidebar.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Mesas from './pages/Mesas.jsx'
+import Reservas from './pages/Reservas.jsx'
 import Ventas from './pages/Ventas.jsx'
 import Gastos from './pages/Gastos.jsx'
 import Stock from './pages/Stock.jsx'
@@ -59,6 +60,7 @@ function Layout() {
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/mesas" element={<Mesas />} />
+            <Route path="/reservas" element={<Reservas />} />
             <Route path="/ventas" element={<Ventas />} />
             <Route path="/gastos" element={<Gastos />} />
             <Route path="/stock" element={<Stock />} />

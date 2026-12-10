@@ -4,6 +4,7 @@ import {
   itemDiscount,
   itemDiscountLabel,
   money,
+  paymentDetail,
   paymentLabel,
   pickupLabel,
   placeLabel,
@@ -204,7 +205,7 @@ export async function printBill(order) {
          : ''
      }
      <div class="row total"><span>TOTAL</span><span>${money(order.total)}</span></div>
-     ${order.payment_method ? `<p>Pago: ${escape(paymentLabel(order.payment_method))}</p>` : ''}
+     ${order.payment_method ? `<p>Pago: ${escape(paymentDetail(order))}</p>` : ''}
      <hr>
      <p class="center small">NO VÁLIDO COMO FACTURA</p>
      <p class="center">¡Gracias por su visita!</p>`
@@ -280,7 +281,7 @@ export async function printSummary({ from, to, summary, report }) {
   )
 }
 
-const SHORT_PAYMENT = { efectivo: 'Efectivo', transferencia: 'Transf.', debito: 'Débito', credito: 'Crédito' }
+const SHORT_PAYMENT = { efectivo: 'Efectivo', transferencia: 'Transf.', debito: 'Débito', credito: 'Crédito', mixto: 'Ef+Transf' }
 
 // "20:15" (24 h, para que entre en el renglón)
 function hhmm(timestamp) {
@@ -330,7 +331,7 @@ export async function printSalesDetail({ sales }) {
           sh.sales
             .map(
               (s) =>
-                `<div class="row"><strong>${hhmm(s.paid_at)} ${escape(shortPlace(s))} · ${escape(paymentLabel(s.payment_method))}</strong><strong>${money(s.total)}</strong></div>` +
+                `<div class="row"><strong>${hhmm(s.paid_at)} ${escape(shortPlace(s))} · ${escape(paymentDetail(s))}</strong><strong>${money(s.total)}</strong></div>` +
                 (s.order_items ?? []).map((i) => `<p class="small">&nbsp;&nbsp;${qty(i.quantity)} x ${escape(i.product_name)}${i.note ? ` (${escape(i.note)})` : ''}${itemDiscount(i) > 0 ? ` · ${escape(itemDiscountLabel(i))} -${money(itemDiscount(i))}` : ''}</p>`).join('')
             )
             .join('')
@@ -361,6 +362,7 @@ export function dayDetailTicket(d) {
         if (itemDiscount(i) > 0) t.line(`       ${itemDiscountLabel(i)} -${money(itemDiscount(i))}`.slice(0, 48))
       }
       if (adjustmentLabel(s)) t.line(`   ${adjustmentLabel(s)}`)
+      if (s.payment_method === 'mixto') t.line(`   Efectivo ${money(s.cash_amount)} + Transf. ${money(s.transfer_amount)}`.slice(0, 48))
     }
   }
   t.separator().size('tall').bold(true).pair(`TOTAL DEL DÍA (${d.count})`, money(d.total)).size('normal').bold(false)
@@ -396,7 +398,11 @@ export function billTicket(order, logo = null) {
     t.pair(adjustmentLabel(order), `${sign} ${money(Math.abs(order.total - order.subtotal))}`)
   }
   t.size('big').bold(true).pair('TOTAL', money(order.total), 24).size('normal').bold(false)
-  if (order.payment_method) t.line(`Pago: ${paymentLabel(order.payment_method)}`)
+  if (order.payment_method === 'mixto') {
+    t.line('Pago:')
+    t.pair('  Efectivo', money(order.cash_amount))
+    t.pair('  Transferencia', money(order.transfer_amount))
+  } else if (order.payment_method) t.line(`Pago: ${paymentLabel(order.payment_method)}`)
   t.separator().align('center').line('NO VÁLIDO COMO FACTURA').line('¡Gracias por su visita!')
   return t.cut()
 }

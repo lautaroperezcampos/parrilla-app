@@ -8,7 +8,7 @@ import {
   itemDiscountLabel,
   itemTotal,
   money,
-  paymentLabel,
+  paymentDetail,
   placeLabel,
   qty
 } from '../lib/format.js'
@@ -51,7 +51,7 @@ export default function SaleDetailModal({ orderId, onClose, onVoided }) {
           <div className="grid grid-cols-2 gap-2 text-carbon/70">
             <span>{placeLabel(order)}</span>
             <span className="text-right">{dateTimeLabel(order.paid_at)}</span>
-            <span>Pago: {paymentLabel(order.payment_method)}</span>
+            <span>Pago: {paymentDetail(order)}</span>
             <span className="text-right">
               {order.status === 'cancelado' ? (
                 <span className="font-medium text-estado-ocupada">Anulada</span>

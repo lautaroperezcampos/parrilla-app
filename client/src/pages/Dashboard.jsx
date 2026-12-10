@@ -7,6 +7,7 @@ import { getActiveOrders, getTables } from '../lib/api/orders.js'
 import { getProducts } from '../lib/api/products.js'
 import { addDays, money, qty, todayISO } from '../lib/format.js'
 import { card } from '../lib/ui.js'
+import { STOCK_ENABLED } from '../lib/features.js'
 
 export default function Dashboard() {
   const [data, setData] = useState(null)
@@ -64,7 +65,7 @@ export default function Dashboard() {
           value={cashSummary ? money(cashSummary.esperado) : 'Caja cerrada'}
         />
         <StatCard label="Mesas ocupadas" value={`${data.occupied} / ${data.tablesCount}`} />
-        <StatCard label="Stock bajo" value={`${lowStock.length} productos`} />
+        {STOCK_ENABLED && <StatCard label="Stock bajo" value={`${lowStock.length} productos`} />}
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[2fr_1fr]">
@@ -99,7 +100,7 @@ export default function Dashboard() {
             )}
           </div>
 
-          <div className={`${card} p-5`}>
+          {STOCK_ENABLED && <div className={`${card} p-5`}>
             <h3 className="text-lg">Reponer</h3>
             {lowStock.length === 0 ? (
               <p className="mt-2 text-sm text-carbon/50">Todo el stock está bien.</p>
@@ -118,7 +119,7 @@ export default function Dashboard() {
             <Link to="/stock" className="mt-3 inline-block text-xs text-brasa underline">
               Ir a Stock
             </Link>
-          </div>
+          </div>}
         </div>
       </div>
     </div>

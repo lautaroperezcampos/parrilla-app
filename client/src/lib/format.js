@@ -142,9 +142,28 @@ export const PAYMENT_METHODS = [
   { value: 'credito', label: 'Tarjeta de crédito' }
 ]
 
-// 'tarjeta' y 'otro' solo aparecen en ventas y gastos viejos.
-const OLD_PAYMENT_LABELS = { tarjeta: 'Tarjeta', otro: 'Otro' }
+// 'mixto': parte en efectivo y parte por transferencia (cash_amount y
+// transfer_amount). 'tarjeta' y 'otro' solo aparecen en ventas y gastos viejos.
+const OLD_PAYMENT_LABELS = { mixto: 'Efectivo + transferencia', tarjeta: 'Tarjeta', otro: 'Otro' }
 
 export function paymentLabel(value) {
   return PAYMENT_METHODS.find((m) => m.value === value)?.label ?? OLD_PAYMENT_LABELS[value] ?? '—'
+}
+
+// Una venta partida en sus medios de pago: [{ method, amount }]. Una venta
+// mixta da dos partes (efectivo y transferencia), cada una con su monto.
+export function paymentParts(sale) {
+  if (sale.payment_method === 'mixto') {
+    return [
+      { method: 'efectivo', amount: Number(sale.cash_amount) || 0 },
+      { method: 'transferencia', amount: Number(sale.transfer_amount) || 0 }
+    ]
+  }
+  return [{ method: sale.payment_method, amount: Number(sale.total) || 0 }]
+}
+
+// "Efectivo" o "Efectivo $ 20.000 + Transferencia $ 30.000".
+export function paymentDetail(sale) {
+  if (sale?.payment_method !== 'mixto') return paymentLabel(sale?.payment_method)
+  return `Efectivo ${money(sale.cash_amount)} + Transferencia ${money(sale.transfer_amount)}`
 }

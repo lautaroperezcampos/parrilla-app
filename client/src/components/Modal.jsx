@@ -8,15 +8,18 @@ const SIZES = {
   full: 'h-full max-w-none'
 }
 
-export default function Modal({ title, onClose, children, size = 'md' }) {
+// closeOnEscape: false para ventanas donde se escribe rápido (el pedido),
+// así no se cierran sin querer.
+export default function Modal({ title, onClose, children, size = 'md', closeOnEscape = true }) {
   // Cerrar con la tecla Escape.
   useEffect(() => {
+    if (!closeOnEscape) return
     function onKey(e) {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, closeOnEscape])
 
   return (
     <div

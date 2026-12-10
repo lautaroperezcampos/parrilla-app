@@ -163,8 +163,17 @@ de cada mesa.
 ### Medios de pago
 
 Al cobrar se elige **Efectivo**, **Transferencia**, **Tarjeta de débito** o
-**Tarjeta de crédito**. Solo el efectivo suma a la caja; los demás se ven en
-el resumen de la caja y en Reportes.
+**Tarjeta de crédito**. Si pagan con dos, **Efectivo + transferencia**: se
+escribe cuánto en efectivo y la transferencia se completa sola (o al revés).
+En la caja, los reportes y la cuenta impresa cada parte suma en su medio de
+pago. Al cerrar la caja se cuenta todo junto. Migración 009.
+
+### Reservas
+
+En **Reservas** se anotan las reservas de mesa: día, hora, a nombre de quién,
+cuántos son, teléfono, mesa (opcional) y una nota. Se marcan **Llegó** o
+**Cancelar**. Las de hoy que faltan llegar se ven arriba en **Mesas**, y en la
+vista de lista cada mesa reservada dice a qué hora y de quién. Migración 009.
 
 ### Descuentos y recargos
 
@@ -288,6 +297,12 @@ sola a su impresora sin elegir nada, el próximo paso es instalar un
 programa de impresión en esa compu (por ejemplo, QZ Tray).
 
 ### Stock
+
+> **Por ahora el control de stock está apagado** (`STOCK_ENABLED = false` en
+> `client/src/lib/features.js`): la pantalla se llama **Carta** y solo muestra
+> productos y precios, y los productos no descuentan stock al vender
+> (migración 009). Para volver a usarlo: poner `true` y marcar en cada
+> producto "Descontar stock al vender".
 
 - **Entrada / Salida:** compras sueltas, mermas, vencidos.
 - **Ajustar:** cuando contás lo que hay de verdad y querés corregir el número.

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Modal from './Modal.jsx'
 import { PAYMENT_METHODS, todayISO } from '../lib/format.js'
 import { btnPrimary, inputClass, labelClass } from '../lib/ui.js'
+import { STOCK_ENABLED } from '../lib/features.js'
 
 // Si "expense" viene con datos, es edición. Si viene vacío, es un gasto nuevo.
 export default function ExpenseFormModal({ expense, categories, suppliers, products, cashOpen, onSave, onClose }) {
@@ -152,7 +153,7 @@ export default function ExpenseFormModal({ expense, categories, suppliers, produ
           )}
         </div>
 
-        {!editing && (
+        {STOCK_ENABLED && !editing && (
           <div className="rounded-md bg-crema/60 p-3">
             <label className={labelClass}>¿Es mercadería que entra al stock? (opcional)</label>
             <div className="mt-1 grid grid-cols-[1fr_110px] gap-2">

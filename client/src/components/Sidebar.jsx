@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom'
 import { useAuth } from '../lib/auth.jsx'
 import { printsDirectly } from '../lib/printers.js'
 import PrinterSettingsModal from './PrinterSettingsModal.jsx'
+import { STOCK_ENABLED } from '../lib/features.js'
 
 // Cada item define la ruta y la etiqueta que se muestra.
 // Agregar una pantalla nueva al sistema es agregar una línea acá
@@ -10,9 +11,10 @@ import PrinterSettingsModal from './PrinterSettingsModal.jsx'
 const items = [
   { to: '/', label: 'Dashboard', end: true },
   { to: '/mesas', label: 'Mesas' },
+  { to: '/reservas', label: 'Reservas' },
   { to: '/ventas', label: 'Ventas' },
   { to: '/gastos', label: 'Gastos' },
-  { to: '/stock', label: 'Stock' },
+  { to: '/stock', label: STOCK_ENABLED ? 'Stock' : 'Carta' },
   { to: '/proveedores', label: 'Proveedores' },
   { to: '/caja', label: 'Caja' },
   { to: '/reportes', label: 'Reportes' }

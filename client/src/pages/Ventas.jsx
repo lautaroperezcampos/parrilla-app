@@ -7,7 +7,9 @@ import {
   dateTimeLabel,
   dayRangeToTimestamps,
   money,
+  paymentDetail,
   paymentLabel,
+  paymentParts,
   placeLabel,
   PAYMENT_METHODS,
   todayISO
@@ -58,11 +60,12 @@ export default function Ventas() {
   const paid = sales.filter((s) => s.status === 'pagado')
   const total = paid.reduce((sum, s) => sum + Number(s.total), 0)
   // Por cada medio de pago que aparece (incluye 'tarjeta' de ventas viejas).
-  const byMethod = [...new Set(paid.map((s) => s.payment_method))].map((value) => ({
-    value,
-    label: paymentLabel(value),
-    total: paid.filter((s) => s.payment_method === value).reduce((sum, s) => sum + Number(s.total), 0)
-  }))
+  // Las ventas mixtas suman su efectivo y su transferencia por separado.
+  const totals = new Map()
+  for (const s of paid) {
+    for (const part of paymentParts(s)) totals.set(part.method, (totals.get(part.method) ?? 0) + part.amount)
+  }
+  const byMethod = [...totals].map(([value, sum]) => ({ value, label: paymentLabel(value), total: sum }))
 
   return (
     <div>
@@ -149,7 +152,7 @@ export default function Ventas() {
                   <td className="px-4 py-3">{s.id}</td>
                   <td className="px-4 py-3">{dateTimeLabel(s.paid_at)}</td>
                   <td className="px-4 py-3">{placeLabel(s)}</td>
-                  <td className="px-4 py-3">{paymentLabel(s.payment_method)}</td>
+                  <td className="px-4 py-3">{paymentDetail(s)}</td>
                   <td className="px-4 py-3 text-right font-medium">{money(s.total)}</td>
                 </tr>
               ))}

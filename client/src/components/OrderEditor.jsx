@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Modal from './Modal.jsx'
+import SearchInput from './SearchInput.jsx'
 import {
   addOrderItem,
   cancelOrder,
@@ -7,6 +8,7 @@ import {
   getOrder,
   markOrderSent,
   payOrder,
+  payOrderMixed,
   removeOrderItem,
   setOrderAdjustment,
   setOrderItemDiscount,
@@ -44,6 +46,65 @@ export default function OrderEditor({ orderId, onClose }) {
   const [order, setOrder] = useState(null)
   const [products, setProducts] = useState([])
   const [search, setSearch] = useState('')
+  const searchRef = useRef(null)
+
+  // Teclado, para cargar rápido:
+  // - Control (tocado solo, sin otra tecla) o Esc borran lo escrito en el
+  //   buscador. Esc ya no cierra el pedido, así no se sale sin querer.
+  // - Si no estás escribiendo en otro campo, cualquier letra o número va
+  //   directo al buscador.
+  useEffect(() => {
+    let ctrlAlone = false
+
+    function clearSearch() {
+      setSearch('')
+      searchRef.current?.focus()
+    }
+
+    function typingElsewhere() {
+      const active = document.activeElement
+      return active && active !== searchRef.current && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)
+    }
+
+    function onKeyDown(e) {
+      const input = searchRef.current
+      if (!input) return
+      ctrlAlone = e.key === 'Control' && !e.repeat
+      if (e.key === 'Escape' && !typingElsewhere()) {
+        e.preventDefault()
+        clearSearch()
+        return
+      }
+      if (
+        !typingElsewhere() &&
+        document.activeElement !== input &&
+        e.key.length === 1 &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        input.focus()
+      }
+    }
+
+    function onKeyUp(e) {
+      if (e.key === 'Control' && ctrlAlone && !typingElsewhere()) clearSearch()
+      ctrlAlone = false
+    }
+
+    function onMouseDown() {
+      ctrlAlone = false
+    }
+
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('keyup', onKeyUp, true)
+    window.addEventListener('mousedown', onMouseDown, true)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('keyup', onKeyUp, true)
+      window.removeEventListener('mousedown', onMouseDown, true)
+    }
+  }, [])
   const [category, setCategory] = useState('')
   const [busy, setBusy] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
@@ -168,6 +229,18 @@ export default function OrderEditor({ orderId, onClose }) {
     }
   }
 
+  async function handlePayMixed(cashAmount) {
+    setBusy(true)
+    setErrorMsg('')
+    try {
+      await payOrderMixed(orderId, cashAmount)
+      onClose()
+    } catch (err) {
+      setErrorMsg(err.message)
+      setBusy(false)
+    }
+  }
+
   async function handleCancel() {
     if (!confirm('¿Cancelar este pedido? No se cobra y la mesa queda libre.')) return
     setBusy(true)
@@ -200,7 +273,7 @@ export default function OrderEditor({ orderId, onClose }) {
   const closed = order && ['pagado', 'cancelado'].includes(order.status)
 
   return (
-    <Modal title={title} onClose={handleClose} size="full">
+    <Modal title={title} onClose={handleClose} size="full" closeOnEscape={false}>
       {!order ? (
         <p className="text-sm text-carbon/50">{errorMsg || 'Cargando...'}</p>
       ) : closed ? (
@@ -209,12 +282,7 @@ export default function OrderEditor({ orderId, onClose }) {
         <div className="grid gap-5 md:grid-cols-[1fr_420px] xl:grid-cols-[1fr_480px]">
           {/* Productos para agregar */}
           <div>
-            <input
-              className={inputClass}
-              placeholder="Buscar producto..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+            <SearchInput value={search} onChange={setSearch} inputRef={searchRef} placeholder="Buscar producto... (Control borra)" />
             <div className="mt-2 flex flex-wrap gap-1.5">
               {['', ...categories].map((c) => (
                 <button
@@ -435,6 +503,7 @@ export default function OrderEditor({ orderId, onClose }) {
                     </button>
                   ))}
                 </div>
+                <MixedPayment total={Number(order.total)} busy={busy} onPay={handlePayMixed} />
                 <button
                   onClick={() => setPaying(false)}
                   className="mt-2 w-full text-xs text-carbon/60 underline"
@@ -460,6 +529,78 @@ export default function OrderEditor({ orderId, onClose }) {
         </div>
       )}
     </Modal>
+  )
+}
+
+// Pagan una parte en efectivo y otra por transferencia: se escribe una de
+// las dos y la otra se completa sola con lo que falta para el total.
+function MixedPayment({ total, busy, onPay }) {
+  const [open, setOpen] = useState(false)
+  const [cash, setCash] = useState('')
+  const [transfer, setTransfer] = useState('')
+  const [errorMsg, setErrorMsg] = useState('')
+
+  const toNumber = (text) => Number(String(text).replace(/./g, '').replace(',', '.'))
+  const rest = (text) => (text === '' ? '' : String(Math.max(0, total - toNumber(text))))
+
+  function pay() {
+    const c = toNumber(cash)
+    const t = toNumber(transfer)
+    if (!(c > 0) || !(t > 0)) return setErrorMsg('Poné cuánto en efectivo y cuánto por transferencia')
+    if (c + t !== total) return setErrorMsg(`Efectivo + transferencia tiene que dar ${money(total)}`)
+    setErrorMsg('')
+    onPay(c)
+  }
+
+  if (!open) {
+    return (
+      <button disabled={busy} onClick={() => setOpen(true)} className={`${btnSecondary} mt-2 w-full`}>
+        Efectivo + transferencia
+      </button>
+    )
+  }
+
+  return (
+    <div className="mt-2 space-y-2 rounded-md bg-white p-3 ring-1 ring-carbon/10">
+      <p className="text-sm font-medium">Efectivo + transferencia ({money(total)})</p>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="text-xs text-carbon/60">En efectivo $</label>
+          <input
+            autoFocus
+            inputMode="numeric"
+            className={inputClass}
+            value={cash}
+            onChange={(e) => {
+              setCash(e.target.value)
+              setTransfer(rest(e.target.value))
+            }}
+          />
+        </div>
+        <div>
+          <label className="text-xs text-carbon/60">Por transferencia $</label>
+          <input
+            inputMode="numeric"
+            className={inputClass}
+            value={transfer}
+            onChange={(e) => {
+              setTransfer(e.target.value)
+              setCash(rest(e.target.value))
+            }}
+            onKeyDown={(e) => e.key === 'Enter' && pay()}
+          />
+        </div>
+      </div>
+      {errorMsg && <p className="text-sm text-estado-ocupada">{errorMsg}</p>}
+      <div className="flex gap-2">
+        <button disabled={busy} onClick={pay} className={`${btnPrimary} flex-1`}>
+          Cobrar
+        </button>
+        <button onClick={() => setOpen(false)} className={btnSecondary}>
+          Volver
+        </button>
+      </div>
+    </div>
   )
 }
 

@@ -5,7 +5,9 @@ import TablesAdminModal from '../components/TablesAdminModal.jsx'
 import FloorPlan from '../components/FloorPlan.jsx'
 import { getActiveOrders, getTables, openOrder, subscribeToOrders, updateTable } from '../lib/api/orders.js'
 import { getOpenCashSession } from '../lib/api/cash.js'
-import { elapsedLabel, money } from '../lib/format.js'
+import { getReservations, subscribeToReservations } from '../lib/api/reservations.js'
+import { hhmm } from './Reservas.jsx'
+import { elapsedLabel, money, todayISO } from '../lib/format.js'
 import { btnPrimary, btnSecondary, emptyBox } from '../lib/ui.js'
 
 // Estado visual de la mesa según el estado de su pedido activo.
@@ -35,6 +37,7 @@ export default function Mesas() {
   const [adminOpen, setAdminOpen] = useState(false)
   const [view, setView] = useState(() => readSavedView())
   const [editingPlan, setEditingPlan] = useState(false)
+  const [reservations, setReservations] = useState([])
 
   function changeView(v) {
     setView(v)
@@ -60,10 +63,16 @@ export default function Mesas() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [t, o, cash] = await Promise.all([getTables(), getActiveOrders(), getOpenCashSession()])
+      const [t, o, cash, res] = await Promise.all([
+        getTables(),
+        getActiveOrders(),
+        getOpenCashSession(),
+        getReservations(todayISO()).catch(() => [])
+      ])
       setTables(t)
       setOrders(o)
       setCashOpen(Boolean(cash))
+      setReservations(res.filter((r) => r.status === 'pendiente'))
       setErrorMsg('')
     } catch (err) {
       setErrorMsg('No se pudieron cargar las mesas: ' + err.message)
@@ -76,10 +85,12 @@ export default function Mesas() {
     loadAll()
     // Si otro dispositivo cambia un pedido, esta pantalla se actualiza sola.
     const unsubscribe = subscribeToOrders(() => loadAll())
+    const unsubscribeRes = subscribeToReservations(() => loadAll())
     // Por las dudas, también cada 30 segundos (y actualiza los minutos).
     const timer = setInterval(loadAll, 30000)
     return () => {
       unsubscribe()
+      unsubscribeRes()
       clearInterval(timer)
     }
   }, [loadAll])
@@ -103,6 +114,9 @@ export default function Mesas() {
     orders.filter((o) => o.table_id).map((o) => [o.table_id, o])
   )
   const occupied = tables.filter((t) => ordersByTable[t.id]).length
+  // Reservas de hoy que todavía no llegaron, por mesa.
+  const reservedByTable = {}
+  for (const r of reservations) if (r.table_id && !reservedByTable[r.table_id]) reservedByTable[r.table_id] = r
 
   return (
     <div>
@@ -163,6 +177,23 @@ export default function Mesas() {
 
       {errorMsg && <p className="mt-4 text-sm text-estado-ocupada">{errorMsg}</p>}
 
+      {reservations.length > 0 && (
+        <div className="mt-4 rounded-md bg-brasa/10 px-4 py-3 text-sm">
+          <span className="font-medium">Reservas de hoy: </span>
+          {reservations.map((r, i) => (
+            <span key={r.id}>
+              {i > 0 && ' · '}
+              <strong>{hhmm(r.time)}</strong> {r.name}
+              {r.people ? ` (${r.people})` : ''}
+              {r.tables?.number != null ? ` en mesa ${r.tables.number}` : ''}
+            </span>
+          ))}
+          <Link to="/reservas" className="ml-2 text-brasa underline">
+            Ver reservas
+          </Link>
+        </div>
+      )}
+
       <div className="mt-4 flex flex-wrap gap-3 text-xs text-carbon/60">
         {Object.entries(ESTADOS).map(([key, e]) => (
           <span key={key} className="flex items-center gap-1.5">
@@ -205,6 +236,11 @@ export default function Mesas() {
                     <span className="text-xs text-carbon/50">{t.seats} lugares</span>
                   </div>
                   <p className="mt-1 text-xs font-medium">{estado.label}</p>
+                  {!order && reservedByTable[t.id] && (
+                    <p className="mt-1 text-xs font-medium text-brasa">
+                      Reservada {hhmm(reservedByTable[t.id].time)} · {reservedByTable[t.id].name}
+                    </p>
+                  )}
                   {order ? (
                     <p className="mt-2 text-sm">
                       {money(order.total)}

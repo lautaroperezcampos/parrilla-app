@@ -168,6 +168,16 @@ export async function markOrderSent(orderId) {
   if (error) throw error
 }
 
+// Cobrar parte en efectivo (cashAmount) y el resto por transferencia.
+export async function payOrderMixed(orderId, cashAmount) {
+  const { data, error } = await supabase.rpc('pay_order_mixed', {
+    p_order_id: orderId,
+    p_cash_amount: cashAmount
+  })
+  if (error) throw error
+  return data
+}
+
 export async function payOrder(orderId, paymentMethod) {
   const { data, error } = await supabase.rpc('pay_order', {
     p_order_id: orderId,
@@ -197,7 +207,12 @@ export async function getSales({ start, end, paymentMethod }) {
     .lt('paid_at', end)
     .order('paid_at', { ascending: false })
     .limit(1000)
-  if (paymentMethod) query = query.eq('payment_method', paymentMethod)
+  // Las ventas mixtas aparecen al filtrar por efectivo y por transferencia.
+  if (['efectivo', 'transferencia'].includes(paymentMethod)) {
+    query = query.in('payment_method', [paymentMethod, 'mixto'])
+  } else if (paymentMethod) {
+    query = query.eq('payment_method', paymentMethod)
+  }
   const { data, error } = await query
   if (error) throw error
   return data
