@@ -11,6 +11,7 @@ import {
   updateReservation
 } from '../lib/api/reservations.js'
 import { addDays, parseISODate, todayISO } from '../lib/format.js'
+import { printReservations } from '../lib/print.js'
 import { btnPrimary, btnSecondary, btnSmall, card, emptyBox, inputClass, labelClass } from '../lib/ui.js'
 
 // "Hoy", "Mañana" o "Sáb 13/12"
@@ -131,14 +132,27 @@ export default function Reservas() {
 
       {errorMsg && <p className="mt-4 text-sm text-estado-ocupada">{errorMsg}</p>}
 
-      <h3 className="mt-6 text-lg">
-        {reservationDayLabel(date)}
-        <span className="ml-2 text-sm font-normal text-carbon/60">
-          {active.length === 0
-            ? 'sin reservas'
-            : `${active.length} ${active.length === 1 ? 'reserva' : 'reservas'}${people ? ` · ${people} personas` : ''}`}
-        </span>
-      </h3>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-lg">
+          {reservationDayLabel(date)}
+          <span className="ml-2 text-sm font-normal text-carbon/60">
+            {active.length === 0
+              ? 'sin reservas'
+              : `${active.length} ${active.length === 1 ? 'reserva' : 'reservas'}${people ? ` · ${people} personas` : ''}`}
+          </span>
+        </h3>
+        <button
+          disabled={active.length === 0}
+          onClick={() =>
+            printReservations({ date, reservations: list }).catch((err) =>
+              setErrorMsg('No se pudo imprimir: ' + err.message)
+            )
+          }
+          className={btnSecondary}
+        >
+          Imprimir lista
+        </button>
+      </div>
 
       {loading ? (
         <p className="mt-3 text-sm text-carbon/50">Cargando...</p>

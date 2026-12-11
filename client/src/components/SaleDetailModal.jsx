@@ -12,7 +12,7 @@ import {
   placeLabel,
   qty
 } from '../lib/format.js'
-import { btnSecondary } from '../lib/ui.js'
+import { btnPrimary, btnSecondary, inputClass, labelClass } from '../lib/ui.js'
 import { printBill } from '../lib/print.js'
 
 export default function SaleDetailModal({ orderId, onClose, onVoided }) {
@@ -26,11 +26,12 @@ export default function SaleDetailModal({ orderId, onClose, onVoided }) {
       .catch((err) => setErrorMsg(err.message))
   }, [orderId])
 
+  // El motivo se pide en la misma ventana (no con prompt(): el programa de
+  // escritorio no lo muestra y el botón parecía no andar).
+  const [voiding, setVoiding] = useState(false)
+  const [reason, setReason] = useState('')
+
   async function handleVoid() {
-    const reason = prompt(
-      'Vas a anular esta venta: se devuelve el stock y deja de contar en la caja.\nMotivo (opcional):'
-    )
-    if (reason === null) return
     setBusy(true)
     setErrorMsg('')
     try {
@@ -96,7 +97,32 @@ export default function SaleDetailModal({ orderId, onClose, onVoided }) {
           {order.notes && <p className="text-carbon/60">Notas: {order.notes}</p>}
           {errorMsg && <p className="text-estado-ocupada">{errorMsg}</p>}
 
-          {order.status === 'pagado' && (
+          {order.status === 'pagado' && voiding && (
+            <div className="space-y-2 rounded-md bg-crema p-3">
+              <p className="font-medium">
+                Vas a anular esta venta: se devuelve el stock y deja de contar en la caja.
+              </p>
+              <label className={labelClass}>Motivo (opcional)</label>
+              <input
+                autoFocus
+                className={inputClass}
+                maxLength={200}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && !busy && handleVoid()}
+              />
+              <div className="flex gap-2">
+                <button onClick={handleVoid} disabled={busy} className={`${btnPrimary} flex-1`}>
+                  {busy ? 'Anulando...' : 'Sí, anular'}
+                </button>
+                <button onClick={() => setVoiding(false)} disabled={busy} className={btnSecondary}>
+                  Volver
+                </button>
+              </div>
+            </div>
+          )}
+
+          {order.status === 'pagado' && !voiding && (
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => printBill(order).catch((err) => setErrorMsg('No se pudo imprimir: ' + err.message))}
@@ -104,7 +130,7 @@ export default function SaleDetailModal({ orderId, onClose, onVoided }) {
               >
                 Reimprimir ticket
               </button>
-              <button onClick={handleVoid} disabled={busy} className={`${btnSecondary} text-estado-ocupada`}>
+              <button onClick={() => setVoiding(true)} disabled={busy} className={`${btnSecondary} text-estado-ocupada`}>
                 Anular venta
               </button>
             </div>

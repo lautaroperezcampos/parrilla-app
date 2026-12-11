@@ -540,14 +540,16 @@ function MixedPayment({ total, busy, onPay }) {
   const [transfer, setTransfer] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
 
-  const toNumber = (text) => Number(String(text).replace(/./g, '').replace(',', '.'))
-  const rest = (text) => (text === '' ? '' : String(Math.max(0, total - toNumber(text))))
+  // "20.000", "$ 20000" o "20000,50" -> 20000 / 20000.5. Se sacan los
+  // puntos de miles y cualquier otra cosa que no sea número o coma.
+  const toNumber = (text) => Number(String(text).replace(/[^\d,]/g, '').replace(',', '.'))
+  const rest = (text) => (String(text).trim() === '' ? '' : String(Math.max(0, total - toNumber(text))))
 
   function pay() {
     const c = toNumber(cash)
     const t = toNumber(transfer)
     if (!(c > 0) || !(t > 0)) return setErrorMsg('Poné cuánto en efectivo y cuánto por transferencia')
-    if (c + t !== total) return setErrorMsg(`Efectivo + transferencia tiene que dar ${money(total)}`)
+    if (Math.abs(c + t - total) > 0.01) return setErrorMsg(`Efectivo + transferencia tiene que dar ${money(total)}`)
     setErrorMsg('')
     onPay(c)
   }

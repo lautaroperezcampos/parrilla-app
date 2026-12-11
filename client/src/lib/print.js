@@ -281,6 +281,43 @@ export async function printSummary({ from, to, summary, report }) {
   )
 }
 
+// Lista de RESERVAS de un día: hora y nombre a la izquierda, cuántas
+// personas a la derecha. Las canceladas no salen.
+// date: 'AAAA-MM-DD'; reservations: las del día (de getReservations).
+export async function printReservations({ date, reservations }) {
+  const list = reservations.filter((r) => r.status !== 'cancelada')
+  const people = (r) => (r.people ? `${r.people} pers.` : '-')
+  const totalPeople = list.reduce((sum, r) => sum + (Number(r.people) || 0), 0)
+  const footer = `${list.length} ${list.length === 1 ? 'reserva' : 'reservas'} · ${totalPeople} personas`
+  const extra = (r) => [r.tables?.number != null ? `Mesa ${r.tables.number}` : '', r.notes ?? ''].filter(Boolean).join(' · ')
+
+  if (printsDirectly()) {
+    const t = new Ticket().align('center').size('big').bold(true).line('DON BLAS')
+    t.size('tall').line('RESERVAS').line(dayLabel(date)).size('normal').bold(false)
+    t.line(`Impreso: ${dateTimeLabel(new Date())}`).align('left').separator()
+    for (const r of list) {
+      t.size('tall').bold(true).pair(`${String(r.time).slice(0, 5)} ${r.name}`, people(r)).size('normal').bold(false)
+      if (extra(r)) t.wrap(extra(r), '      ')
+    }
+    if (list.length === 0) t.line('Sin reservas')
+    t.separator().bold(true).line(footer).bold(false)
+    return sendToPrinter('cuenta', t.cut())
+  }
+
+  printHtml(
+    `Reservas ${dayLabel(date)}`,
+    `<h1>DON BLAS</h1><p class="center"><strong>RESERVAS</strong></p><p class="center">${escape(dayLabel(date))}</p><hr>
+     ${list
+       .map(
+         (r) =>
+           `<div class="row item"><span>${escape(String(r.time).slice(0, 5))} ${escape(r.name)}</span><span>${escape(people(r))}</span></div>` +
+           (extra(r) ? `<p class="small">&nbsp;&nbsp;&nbsp;${escape(extra(r))}</p>` : '')
+       )
+       .join('') || '<p>Sin reservas</p>'}
+     <hr><p><strong>${escape(footer)}</strong></p>`
+  )
+}
+
 const SHORT_PAYMENT = { efectivo: 'Efectivo', transferencia: 'Transf.', debito: 'Débito', credito: 'Crédito', mixto: 'Ef+Transf' }
 
 // "20:15" (24 h, para que entre en el renglón)
