@@ -60,6 +60,7 @@ Celular / compu (navegador)
   - `migrations/004_descuentos.sql` — descuentos y recargos en los pedidos.
   - `migrations/005_debito_credito_y_plano.sql` — débito/crédito y plano de mesas.
   - `migrations/006_borrar_mesas.sql` — borrar mesas sin perder el historial de ventas.
+  - `migrations/010_anular_con_caja_cerrada.sql` — anular ventas aunque la caja ya se haya cerrado.
   - `datos/carta_don_blas.sql` — carga los productos de la carta.
 
 ---
@@ -135,7 +136,9 @@ Y abrí `http://localhost:5173`. El archivo `client/.env` tiene que tener
    el stock y libera la mesa.
 3. **Ventas → Venta de mostrador** para lo que se vende sin mesa (para
    llevar, bebidas sueltas). Desde el listado se puede ver el detalle y
-   **anular** una venta cobrada por error (mientras la caja siga abierta).
+   **anular** una venta cobrada por error, cuando sea (aunque la caja ya se
+   haya cerrado: el cierre guardado no cambia, pero deja de contar en las
+   ventas y los reportes).
 4. **Gastos:** cada compra o pago. Si se pagó con plata de la caja, marcalo
    así se descuenta de lo que debería haber en la caja. Si es mercadería, elegí el
    producto y la cantidad, y el stock se suma solo.

@@ -100,7 +100,7 @@ export default function SaleDetailModal({ orderId, onClose, onVoided }) {
           {order.status === 'pagado' && voiding && (
             <div className="space-y-2 rounded-md bg-crema p-3">
               <p className="font-medium">
-                Vas a anular esta venta: se devuelve el stock y deja de contar en la caja.
+                Vas a anular esta venta: se devuelve el stock y deja de contar en las ventas y los reportes.
               </p>
               <label className={labelClass}>Motivo (opcional)</label>
               <input
