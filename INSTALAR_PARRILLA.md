@@ -5,7 +5,7 @@ tickets. La puede seguir una persona o Claude Code: los pasos están escritos
 para que se hagan en orden, sin otra información.
 
 **Qué queda andando:** el programa **Don Blas App** con acceso directo en el
-escritorio. Abre la app publicada (https://parrilla-app-nine.vercel.app) e
+escritorio. Abre la app publicada (https://parrilla-don-blas.vercel.app) e
 imprime directo en la Hasar, con corte automático. Los datos (ventas, mesas,
 stock) están en Supabase, así que aparece todo lo ya cargado.
 

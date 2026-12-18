@@ -28,7 +28,7 @@ instante.
 | **Recharts** | Dibuja los gráficos del Dashboard y de Reportes. |
 | **jsPDF** | Arma los reportes en PDF (hoja A4) de Reportes. |
 | **Supabase** | Servicio en la nube que da la base de datos **PostgreSQL**, el **login** de usuarios y las actualizaciones **en tiempo real** (las mesas se actualizan solas en todos los dispositivos). |
-| **Vercel** | Publica la app en internet (`parrilla-app-nine.vercel.app`). Cada vez que se sube un cambio a GitHub, la actualiza sola. |
+| **Vercel** | Publica la app en internet (`parrilla-don-blas.vercel.app`). Cada vez que se sube un cambio a GitHub, la actualiza sola. |
 | **GitHub** | Guarda el código y el historial de cambios. Es de donde Vercel toma la app para publicarla. |
 | **Node.js y npm** | Necesarios en la compu para instalar las librerías (`npm install`) y correr Vite. No se usan en la app publicada. |
 | **Git** | Programa para registrar los cambios del código y subirlos a GitHub (`git commit`, `git push`). |
@@ -289,7 +289,7 @@ la noche no se parte. Turnos: antes de las 17 h es Mediodía y desde las
    la impresora predeterminada").
 2. Creá un acceso directo en el escritorio: clic derecho → Nuevo → Acceso
    directo, y en la ubicación pegá (en una sola línea):
-   `"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing https://parrilla-app-nine.vercel.app`
+   `"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing https://parrilla-don-blas.vercel.app`
    Nombralo "Don Blas App".
 3. Cerrá **todas** las ventanas de Chrome y abrí la app desde ese acceso
    directo. Desde ahí, imprimir sale directo a la Hasar, sin ventana.

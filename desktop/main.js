@@ -6,7 +6,7 @@ const { app, BrowserWindow, ipcMain, shell, Menu } = require('electron')
 const { spawn } = require('node:child_process')
 const path = require('node:path')
 
-const APP_URL = process.env.DON_BLAS_URL || 'https://parrilla-app-nine.vercel.app'
+const APP_URL = process.env.DON_BLAS_URL || 'https://parrilla-don-blas.vercel.app'
 const APP_ORIGIN = new URL(APP_URL).origin
 
 // El script de impresión no puede quedar dentro del paquete comprimido
