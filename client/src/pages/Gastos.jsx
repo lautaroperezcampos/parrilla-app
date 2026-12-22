@@ -31,6 +31,24 @@ function daysClass(days) {
   return 'bg-carbon/5 text-carbon/70'
 }
 
+// La plata del día se guarda en esta compu (no se mezcla con la caja).
+const cashKey = (day) => `gastos-plata-${day}`
+function loadCash(day) {
+  const v = localStorage.getItem(cashKey(day))
+  return v == null || v === '' ? null : Number(v)
+}
+function storeCash(day, value) {
+  if (value == null) localStorage.removeItem(cashKey(day))
+  else localStorage.setItem(cashKey(day), String(value))
+}
+// "350.000" o "350000,50" -> número; vacío -> null
+export function parseMoney(text) {
+  const clean = String(text ?? '').replace(/[^\d,]/g, '').replace(',', '.')
+  if (clean === '') return null
+  const n = Number(clean)
+  return Number.isFinite(n) ? n : null
+}
+
 // Un gasto pagado desde una caja vieja ya cerrada no se puede tocar.
 const isLocked = (e) => e.cash_sessions?.status === 'cerrada'
 
@@ -39,6 +57,9 @@ export default function Gastos() {
   const [unpaid, setUnpaid] = useState([])
   const [paid, setPaid] = useState([])
   const [printDay, setPrintDay] = useState(todayISO())
+  const [dayList, setDayList] = useState([]) // los gastos del día elegido
+  const [cash, setCash] = useState(() => loadCash(todayISO())) // plata que hay ese día
+  const [cashInput, setCashInput] = useState(null) // null = sin editar
   const [loading, setLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState('')
   const [printMsg, setPrintMsg] = useState('')
@@ -47,19 +68,35 @@ export default function Gastos() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [u, p] = await Promise.all([
+      const [u, p, d] = await Promise.all([
         getUnpaidExpenses(),
-        getExpenses({ from: range.from, to: range.to, paid: true })
+        getExpenses({ from: range.from, to: range.to, paid: true }),
+        getExpenses({ from: printDay, to: printDay })
       ])
       setUnpaid(u)
       setPaid(p)
+      setDayList(d)
       setErrorMsg('')
     } catch (err) {
       setErrorMsg('No se pudieron cargar los gastos: ' + err.message)
     } finally {
       setLoading(false)
     }
-  }, [range])
+  }, [range, printDay])
+
+  function changeDay(day) {
+    setPrintDay(day)
+    setCash(loadCash(day))
+    setCashInput(null)
+  }
+
+  function saveCash(e) {
+    e.preventDefault()
+    const value = parseMoney(cashInput)
+    setCash(value)
+    storeCash(printDay, value)
+    setCashInput(null)
+  }
 
   useEffect(() => {
     loadAll()
@@ -99,7 +136,7 @@ export default function Gastos() {
     setPrintMsg('')
     try {
       const [ofDay, owed] = await Promise.all([getExpenses({ from: printDay, to: printDay }), getUnpaidExpenses()])
-      await printExpenses({ date: printDay, expenses: [...ofDay].reverse(), unpaid: owed })
+      await printExpenses({ date: printDay, expenses: [...ofDay].reverse(), unpaid: owed, cash })
       setPrintMsg('Ticket de gastos enviado a la impresora')
     } catch (err) {
       setErrorMsg('No se pudo imprimir: ' + err.message)
@@ -111,6 +148,8 @@ export default function Gastos() {
   const today = todayISO()
   const owedTotal = unpaid.reduce((sum, e) => sum + Number(e.amount), 0)
   const paidTotal = paid.reduce((sum, e) => sum + Number(e.amount), 0)
+  const dayPaid = dayList.filter((e) => e.paid).reduce((sum, e) => sum + Number(e.amount), 0)
+  const dayOwed = dayList.filter((e) => !e.paid).reduce((sum, e) => sum + Number(e.amount), 0)
 
   return (
     <div>
@@ -126,17 +165,75 @@ export default function Gastos() {
         </button>
       </div>
 
-      <div className={`mt-4 flex flex-wrap items-center gap-2 ${card} p-3`}>
-        <span className="text-sm text-carbon/70">Ticket de los gastos del día</span>
-        <input
-          type="date"
-          className={`${inputClass} w-auto`}
-          value={printDay}
-          onChange={(e) => setPrintDay(e.target.value || todayISO())}
-        />
-        <button onClick={handlePrint} disabled={busy} className={btnSecondary}>
-          {busy ? 'Imprimiendo...' : 'Imprimir'}
-        </button>
+      <div className={`mt-4 ${card} p-4`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="mr-1 text-lg">El día</h3>
+          <input
+            type="date"
+            className={`${inputClass} w-auto`}
+            value={printDay}
+            onChange={(e) => changeDay(e.target.value || todayISO())}
+          />
+          <button onClick={handlePrint} disabled={busy} className={`${btnSecondary} ml-auto`}>
+            {busy ? 'Imprimiendo...' : 'Imprimir ticket del día'}
+          </button>
+        </div>
+
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-md bg-crema/60 p-3">
+            <p className="text-xs text-carbon/60">Plata que tenemos</p>
+            {cashInput !== null ? (
+              <form onSubmit={saveCash} className="mt-1 flex gap-2">
+                <input
+                  autoFocus
+                  inputMode="decimal"
+                  placeholder="Ej: 350000"
+                  className={inputClass}
+                  value={cashInput}
+                  onChange={(e) => setCashInput(e.target.value)}
+                />
+                <button type="submit" className={btnPrimary}>
+                  OK
+                </button>
+              </form>
+            ) : (
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <p className="text-xl font-semibold">{cash != null ? money(cash) : '—'}</p>
+                <button
+                  onClick={() => setCashInput(cash != null ? String(cash) : '')}
+                  className={btnSmall}
+                >
+                  {cash != null ? 'Cambiar' : 'Poner plata'}
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="rounded-md bg-crema/60 p-3">
+            <p className="text-xs text-carbon/60">Gastos pagados ese día</p>
+            <p className="mt-1 text-xl font-semibold">− {money(dayPaid)}</p>
+          </div>
+          <div className={`rounded-md p-3 ${cash != null && cash - dayPaid < 0 ? 'bg-estado-ocupada/10' : 'bg-estado-libre/10'}`}>
+            <p className="text-xs text-carbon/60">Nos queda</p>
+            <p
+              className={`mt-1 text-2xl font-bold ${
+                cash != null && cash - dayPaid < 0 ? 'text-estado-ocupada' : 'text-estado-libre'
+              }`}
+            >
+              {cash != null ? money(cash - dayPaid) : '—'}
+            </p>
+          </div>
+        </div>
+        {cash == null && cashInput === null && (
+          <p className="mt-2 text-xs text-carbon/55">
+            Tocá "Poner plata" y escribí cuánta plata hay ese día: se le restan los gastos de ese día.
+          </p>
+        )}
+        {cash != null && dayOwed > 0 && (
+          <p className="mt-2 text-sm text-carbon/70">
+            De ese día además se deben {money(dayOwed)}. Si los pagás, quedarían{' '}
+            <strong>{money(cash - dayPaid - dayOwed)}</strong>.
+          </p>
+        )}
       </div>
 
       {errorMsg && <p className="mt-4 text-sm text-estado-ocupada">{errorMsg}</p>}

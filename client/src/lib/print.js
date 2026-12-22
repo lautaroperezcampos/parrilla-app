@@ -321,9 +321,11 @@ export async function printReservations({ date, reservations }) {
 // días que van sin pagar. Va aparte de las ventas.
 // date: 'AAAA-MM-DD'; expenses: los gastos de ese día; unpaid: todos los
 // que se deben (de getUnpaidExpenses).
-export async function printExpenses({ date, expenses, unpaid }) {
+// cash: la plata que hay ese día (o null): se le restan los gastos pagados.
+export async function printExpenses({ date, expenses, unpaid, cash = null }) {
   const sum = (list) => list.reduce((s, e) => s + Number(e.amount), 0)
   const owedToday = expenses.filter((e) => !e.paid)
+  const paidToday = sum(expenses) - sum(owedToday)
   const owedTotal = sum(unpaid)
   const days = (iso) => {
     const [y, m, d] = iso.split('-').map(Number)
@@ -349,8 +351,13 @@ export async function printExpenses({ date, expenses, unpaid }) {
     t.separator()
     t.size('tall').bold(true).pair('TOTAL DEL DIA', money(sum(expenses))).size('normal').bold(false)
     if (owedToday.length > 0) {
-      t.pair('Pagado', money(sum(expenses) - sum(owedToday)))
+      t.pair('Pagado', money(paidToday))
       t.pair('Se debe', money(sum(owedToday)))
+    }
+    if (cash != null) {
+      t.separator().pair('Plata que tenemos', money(cash))
+      t.pair('Gastos pagados del dia', `- ${money(paidToday)}`)
+      t.size('tall').bold(true).pair('NOS QUEDA', money(cash - paidToday)).size('normal').bold(false)
     }
     if (unpaid.length > 0) {
       t.separator().bold(true).line('TODO LO QUE SE DEBE').bold(false)
@@ -376,7 +383,8 @@ export async function printExpenses({ date, expenses, unpaid }) {
          .join('') || '<p>Sin gastos este día</p>'
      }
      <hr>${row('TOTAL DEL DÍA', money(sum(expenses)), 'total')}
-     ${owedToday.length > 0 ? row('Pagado', money(sum(expenses) - sum(owedToday))) + row('Se debe', money(sum(owedToday))) : ''}
+     ${owedToday.length > 0 ? row('Pagado', money(paidToday)) + row('Se debe', money(sum(owedToday))) : ''}
+     ${cash != null ? '<hr>' + row('Plata que tenemos', money(cash)) + row('Gastos pagados del día', `- ${money(paidToday)}`) + row('NOS QUEDA', money(cash - paidToday), 'total') : ''}
      ${
        unpaid.length > 0
          ? `<hr><h2>Todo lo que se debe</h2>${unpaid
