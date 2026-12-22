@@ -1,8 +1,10 @@
 import { supabase } from '../supabaseClient'
 
-// Gastos y proveedores.
+// Gastos: una libreta aparte de las ventas y la caja. Cada gasto tiene
+// el local (description), el total (amount), el día y si ya se pagó.
 
-export async function getExpenses({ from, to, categoryId, supplierId }) {
+// paid: true = solo pagados, false = solo los que se deben, sin poner = todos.
+export async function getExpenses({ from, to, categoryId, supplierId, paid } = {}) {
   let query = supabase
     .from('expenses')
     .select('*, categories(name), suppliers(name), cash_sessions(status)')
@@ -13,43 +15,53 @@ export async function getExpenses({ from, to, categoryId, supplierId }) {
   if (to) query = query.lte('date', to)
   if (categoryId) query = query.eq('category_id', categoryId)
   if (supplierId) query = query.eq('supplier_id', supplierId)
+  if (paid !== undefined) query = query.eq('paid', paid)
   const { data, error } = await query
   if (error) throw error
   return data
 }
 
-export async function createExpense(expense) {
-  const { data, error } = await supabase.rpc('create_expense', {
-    p_date: expense.date,
-    p_description: expense.description,
-    p_amount: expense.amount,
-    p_category_id: expense.category_id || null,
-    p_supplier_id: expense.supplier_id || null,
-    p_payment_method: expense.payment_method,
-    p_paid_from_cash: expense.paid_from_cash,
-    p_notes: expense.notes || null,
-    p_product_id: expense.product_id || null,
-    p_quantity: expense.product_id ? expense.quantity : null
-  })
+// Todos los que se deben, sin importar la fecha: el más viejo primero.
+export async function getUnpaidExpenses() {
+  const { data, error } = await supabase
+    .from('expenses')
+    .select('*, cash_sessions(status)')
+    .eq('paid', false)
+    .order('date', { ascending: true })
+    .order('id', { ascending: true })
   if (error) throw error
   return data
 }
 
-// Solo datos descriptivos: si se pagó con la caja o qué entró al stock
-// no se cambia después de creado.
-export async function updateExpense(id, expense) {
-  const { error } = await supabase
+function expensePayload(expense) {
+  return {
+    date: expense.date,
+    description: expense.description.trim(),
+    amount: expense.amount,
+    paid: expense.paid,
+    paid_on: expense.paid ? expense.paid_on || expense.date : null,
+    notes: expense.notes?.trim() || null
+  }
+}
+
+// Nunca sale de la caja: los gastos van por separado.
+export async function createExpense(expense) {
+  const { data, error } = await supabase
     .from('expenses')
-    .update({
-      date: expense.date,
-      description: expense.description.trim(),
-      amount: expense.amount,
-      category_id: expense.category_id || null,
-      supplier_id: expense.supplier_id || null,
-      ...(expense.paid_from_cash ? {} : { payment_method: expense.payment_method }),
-      notes: expense.notes || null
-    })
-    .eq('id', id)
+    .insert({ ...expensePayload(expense), paid_from_cash: false })
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function updateExpense(id, expense) {
+  const { error } = await supabase.from('expenses').update(expensePayload(expense)).eq('id', id)
+  if (error) throw error
+}
+
+export async function markExpensePaid(id, paidOn) {
+  const { error } = await supabase.from('expenses').update({ paid: true, paid_on: paidOn }).eq('id', id)
   if (error) throw error
 }
 

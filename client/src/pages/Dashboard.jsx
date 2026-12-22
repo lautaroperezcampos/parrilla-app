@@ -45,7 +45,6 @@ export default function Dashboard() {
   if (!data) return <p className="text-sm text-carbon/50">Cargando...</p>
 
   const { todayReport, weekReport, cashSummary, lowStock } = data
-  const profit = Number(todayReport.ventas_total) - Number(todayReport.gastos_total)
 
   return (
     <div>
@@ -58,8 +57,6 @@ export default function Dashboard() {
           value={money(todayReport.ventas_total)}
           accent
         />
-        <StatCard label="Gastos de hoy" value={money(todayReport.gastos_total)} />
-        <StatCard label="Ventas − gastos" value={money(profit)} />
         <StatCard
           label="Caja (todo sumado)"
           value={cashSummary ? money(cashSummary.esperado) : 'Caja cerrada'}
@@ -76,7 +73,6 @@ export default function Dashboard() {
               from={data.weekStart}
               to={data.today}
               ventasPorDia={weekReport.ventas_por_dia}
-              gastosPorDia={weekReport.gastos_por_dia}
             />
           </div>
         </div>

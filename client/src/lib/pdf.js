@@ -205,21 +205,17 @@ function footers(doc, labelOf) {
 const right = { halign: 'right' }
 
 // Resumen del período (la semana, el mes...): totales, cada día por turno,
-// medios de pago, lo más vendido y gastos.
+// medios de pago y lo más vendido. Los gastos van aparte: no salen acá.
 // summary: summarizeSales(); report: report_summary.
 export async function downloadSummaryPdf({ from, to, summary, report }) {
   const doc = newDoc()
   const logo = await loadLogo()
-  const gastos = Number(report.gastos_total)
-  const resultado = summary.total - gastos
 
   let y = header(doc, logo, 'Resumen de ventas', periodLabel(from, to))
   y = kpis(doc, y, [
     { label: 'Total vendido', value: money(summary.total), accent: true },
     { label: 'Ventas', value: String(summary.count) },
-    { label: 'Ticket promedio', value: money(summary.average) },
-    { label: 'Gastos', value: money(gastos) },
-    { label: 'Ventas - gastos', value: money(resultado) }
+    { label: 'Ticket promedio', value: money(summary.average) }
   ])
 
   // Todos los días del período, aunque no haya habido ventas.
@@ -283,24 +279,14 @@ export async function downloadSummaryPdf({ from, to, summary, report }) {
     didParseCell: alignHeads([2, 3])
   })
 
-  const categorias = report.gastos_por_categoria ?? []
-  y = section(doc, y, 'Gastos por categoría')
-  y = table(doc, y, {
-    head: [['Categoría', 'Total']],
-    body: categorias.length ? categorias.map((c) => [c.categoria, money(c.total)]) : [['Sin gastos cargados', '']],
-    foot: [['Total de gastos', money(gastos)]],
-    columnStyles: { 1: right },
-    didParseCell: alignHeads([1])
-  })
-
-  // Cierre: el resultado del período.
+  // Cierre: el total del período (los gastos van aparte).
   y = section(doc, y, 'Resultado del período')
   y = table(doc, y, {
     body: [
-      ['Total vendido', money(summary.total)],
-      ['Gastos', `- ${money(gastos)}`]
+      ['Ventas', String(summary.count)],
+      ['Ticket promedio', money(summary.average)]
     ],
-    foot: [['Ventas - gastos', money(resultado)]],
+    foot: [['Total vendido', money(summary.total)]],
     alternateRowStyles: {},
     footStyles: { fillColor: CARBON, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 11 },
     columnStyles: { 1: right },

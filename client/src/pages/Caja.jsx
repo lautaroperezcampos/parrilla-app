@@ -107,7 +107,9 @@ export default function Caja() {
               {summary.por_metodo.map((m) => (
                 <Row key={m.metodo} label={`· ${paymentLabel(m.metodo)}`} value={money(m.total)} muted />
               ))}
-              <Row label="Gastos pagados con la caja" value={`− ${money(summary.gastos_caja)}`} />
+              {Number(summary.gastos_caja) > 0 && (
+                <Row label="Gastos pagados con la caja" value={`− ${money(summary.gastos_caja)}`} />
+              )}
               <div className="border-t border-carbon/10 pt-2">
                 <Row label="Debería haber (todo sumado)" value={money(summary.esperado)} strong />
               </div>

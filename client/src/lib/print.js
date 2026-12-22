@@ -8,7 +8,8 @@ import {
   paymentLabel,
   pickupLabel,
   placeLabel,
-  qty
+  qty,
+  todayISO
 } from './format.js'
 import { Ticket } from './escpos.js'
 import { loadLogoRaster } from './logo.js'
@@ -226,9 +227,8 @@ function columns(left, middle, right) {
 
 // Resumen del período (por ejemplo, la semana) para el dueño.
 // summary: resultado de summarizeSales(); report: report_summary (lo más
-// vendido y los gastos).
+// vendido). Los gastos van aparte: no salen acá.
 export async function printSummary({ from, to, summary, report }) {
-  const gastos = Number(report.gastos_total)
   const top = report.top_productos.slice(0, 10)
 
   if (printsDirectly()) {
@@ -255,8 +255,7 @@ export async function printSummary({ from, to, summary, report }) {
       t.separator()
     }
 
-    t.pair('Gastos', money(gastos))
-    t.size('tall').bold(true).pair('VENTAS - GASTOS', money(summary.total - gastos)).size('normal').bold(false)
+    t.size('tall').bold(true).pair('TOTAL VENTAS', money(summary.total)).size('normal').bold(false)
     return sendToPrinter('cuenta', t.cut())
   }
 
@@ -276,8 +275,7 @@ export async function printSummary({ from, to, summary, report }) {
      <hr><h2>Lo más vendido</h2>
      ${rows(top, (p) => `<div class="row"><span>${qty(p.cantidad)} x ${escape(p.nombre)}</span><span>${money(p.total)}</span></div>`)}
      <hr>
-     <div class="row"><span>Gastos</span><span>${money(gastos)}</span></div>
-     <div class="row total"><span>VENTAS - GASTOS</span><span>${money(summary.total - gastos)}</span></div>`
+     <div class="row total"><span>TOTAL VENTAS</span><span>${money(summary.total)}</span></div>`
   )
 }
 
@@ -315,6 +313,77 @@ export async function printReservations({ date, reservations }) {
        )
        .join('') || '<p>Sin reservas</p>'}
      <hr><p><strong>${escape(footer)}</strong></p>`
+  )
+}
+
+// GASTOS de un día: local y total de cada uno (los que no se pagaron
+// dicen "SE DEBE"), el total del día, y abajo todo lo que se debe con los
+// días que van sin pagar. Va aparte de las ventas.
+// date: 'AAAA-MM-DD'; expenses: los gastos de ese día; unpaid: todos los
+// que se deben (de getUnpaidExpenses).
+export async function printExpenses({ date, expenses, unpaid }) {
+  const sum = (list) => list.reduce((s, e) => s + Number(e.amount), 0)
+  const owedToday = expenses.filter((e) => !e.paid)
+  const owedTotal = sum(unpaid)
+  const days = (iso) => {
+    const [y, m, d] = iso.split('-').map(Number)
+    const [ty, tm, td] = todayISO().split('-').map(Number)
+    return Math.max(0, Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86400000))
+  }
+  const daysText = (iso) => {
+    const n = days(iso)
+    return n === 0 ? 'sin pagar desde hoy' : n === 1 ? 'hace 1 dia sin pagar' : `hace ${n} dias sin pagar`
+  }
+  const shortDate = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7)
+
+  if (printsDirectly()) {
+    const t = new Ticket().align('center').size('big').bold(true).line('DON BLAS')
+    t.size('tall').line('GASTOS').line(dayLabel(date)).size('normal').bold(false)
+    t.line(`Impreso: ${dateTimeLabel(new Date())}`).align('left').separator()
+    for (const e of expenses) {
+      t.bold(true).pair(e.description, money(e.amount)).bold(false)
+      const extra = [e.paid ? '' : 'SE DEBE', e.notes ?? ''].filter(Boolean).join(' - ')
+      if (extra) t.wrap(extra, '   ')
+    }
+    if (expenses.length === 0) t.line('Sin gastos este dia')
+    t.separator()
+    t.size('tall').bold(true).pair('TOTAL DEL DIA', money(sum(expenses))).size('normal').bold(false)
+    if (owedToday.length > 0) {
+      t.pair('Pagado', money(sum(expenses) - sum(owedToday)))
+      t.pair('Se debe', money(sum(owedToday)))
+    }
+    if (unpaid.length > 0) {
+      t.separator().bold(true).line('TODO LO QUE SE DEBE').bold(false)
+      for (const e of unpaid) {
+        t.pair(`${shortDate(e.date)} ${e.description}`, money(e.amount))
+        t.line(`   ${daysText(e.date)}`)
+      }
+      t.separator().size('tall').bold(true).pair('TOTAL QUE SE DEBE', money(owedTotal)).size('normal').bold(false)
+    }
+    return sendToPrinter('cuenta', t.cut())
+  }
+
+  const row = (l, r, cls = '') => `<div class="row ${cls}"><span>${escape(l)}</span><span>${escape(r)}</span></div>`
+  printHtml(
+    `Gastos ${dayLabel(date)}`,
+    `<h1>DON BLAS</h1><p class="center"><strong>GASTOS</strong></p><p class="center">${escape(dayLabel(date))}</p><hr>
+     ${
+       expenses
+         .map((e) => {
+           const extra = [e.paid ? '' : 'SE DEBE', e.notes ?? ''].filter(Boolean).join(' - ')
+           return row(e.description, money(e.amount), 'item') + (extra ? `<p class="small">&nbsp;&nbsp;&nbsp;${escape(extra)}</p>` : '')
+         })
+         .join('') || '<p>Sin gastos este día</p>'
+     }
+     <hr>${row('TOTAL DEL DÍA', money(sum(expenses)), 'total')}
+     ${owedToday.length > 0 ? row('Pagado', money(sum(expenses) - sum(owedToday))) + row('Se debe', money(sum(owedToday))) : ''}
+     ${
+       unpaid.length > 0
+         ? `<hr><h2>Todo lo que se debe</h2>${unpaid
+             .map((e) => row(`${shortDate(e.date)} ${e.description}`, money(e.amount)) + `<p class="small">&nbsp;&nbsp;&nbsp;${escape(daysText(e.date))}</p>`)
+             .join('')}<hr>${row('TOTAL QUE SE DEBE', money(owedTotal), 'total')}`
+         : ''
+     }`
   )
 }
 
@@ -464,7 +533,7 @@ export async function printCashClose({ session, summary }) {
     for (const m of summary.por_metodo ?? []) {
       t.pair(`- ${paymentLabel(m.metodo)} (${m.cantidad})`, money(m.total))
     }
-    t.pair('Gastos pagados con la caja', `- ${money(gastos)}`)
+    if (gastos > 0) t.pair('Gastos pagados con la caja', `- ${money(gastos)}`)
     t.separator().bold(true)
     t.pair('Debería haber (todo sumado)', money(session.expected_amount))
     t.pair('Contado (todo sumado)', money(session.counted_amount))
@@ -484,7 +553,7 @@ export async function printCashClose({ session, summary }) {
      ${row('Efectivo inicial', money(summary.opening_amount))}
      ${row(`Ventas (${summary.ventas_cantidad})`, money(summary.ventas_total))}
      ${(summary.por_metodo ?? []).map((m) => row(`  ${paymentLabel(m.metodo)} (${m.cantidad})`, money(m.total), 'small')).join('')}
-     ${row('Gastos de la caja', `- ${money(gastos)}`)}<hr>
+     ${gastos > 0 ? row('Gastos de la caja', `- ${money(gastos)}`) : ''}<hr>
      ${row('Debería haber', money(session.expected_amount))}
      ${row('Contado', money(session.counted_amount))}<hr>
      ${row(`DIFERENCIA: ${diffText}`, money(Math.abs(diff)), 'total')}

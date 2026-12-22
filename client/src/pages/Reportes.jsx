@@ -40,7 +40,7 @@ export default function Reportes() {
     }
   }
 
-  // Resumen del período: turnos, medios de pago, lo más vendido y gastos.
+  // Resumen del período: turnos, medios de pago y lo más vendido.
   async function loadSummary() {
     const [sales, rep] = await Promise.all([getSales(shiftRange(range.from, range.to)), getReport(range.from, range.to)])
     return { from: range.from, to: range.to, summary: summarizeSales(sales), report: rep }
@@ -100,7 +100,7 @@ export default function Reportes() {
       <div className={`mt-3 ${card} divide-y divide-carbon/5`}>
         <ExportRow
           title="Resumen del período"
-          hint="Totales, cada día por turno, medios de pago, lo más vendido y gastos."
+          hint="Totales, cada día por turno, medios de pago y lo más vendido."
           busy={busy}
           ticketKey="summaryTicket"
           pdfKey="summaryPdf"
@@ -158,16 +158,13 @@ function ExportRow({ title, hint, busy, ticketKey, pdfKey, actions }) {
 
 function ReportBody({ report, range }) {
   const ventas = Number(report.ventas_total)
-  const gastos = Number(report.gastos_total)
   const costo = Number(report.costo_mercaderia)
   const ticket = report.ventas_cantidad > 0 ? ventas / report.ventas_cantidad : 0
 
   return (
     <>
-      <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 xl:grid-cols-5">
+      <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
         <StatCard label={`Ventas (${report.ventas_cantidad})`} value={money(ventas)} accent />
-        <StatCard label="Gastos" value={money(gastos)} />
-        <StatCard label="Ventas − gastos" value={money(ventas - gastos)} />
         <StatCard label="Ticket promedio" value={money(ticket)} />
         <StatCard
           label="Margen sobre costo"
@@ -181,14 +178,9 @@ function ReportBody({ report, range }) {
       </p>
 
       <div className={`mt-6 ${card} p-5`}>
-        <h3 className="text-lg">Ventas y gastos por día</h3>
+        <h3 className="text-lg">Ventas por día</h3>
         <div className="mt-3">
-          <SalesExpensesChart
-            from={range.from}
-            to={range.to}
-            ventasPorDia={report.ventas_por_dia}
-            gastosPorDia={report.gastos_por_dia}
-          />
+          <SalesExpensesChart from={range.from} to={range.to} ventasPorDia={report.ventas_por_dia} />
         </div>
       </div>
 
@@ -229,16 +221,6 @@ function ReportBody({ report, range }) {
           </div>
         </div>
 
-        <div className={`${card} p-5 lg:col-span-2`}>
-          <h3 className="text-lg">Gastos por categoría</h3>
-          <div className="mt-3">
-            <HorizontalBars
-              name="Gastos"
-              color="#2F6FB0"
-              rows={report.gastos_por_categoria.map((c) => ({ label: c.categoria, total: Number(c.total) }))}
-            />
-          </div>
-        </div>
       </div>
     </>
   )

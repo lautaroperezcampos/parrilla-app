@@ -28,13 +28,14 @@ const tooltipProps = {
   cursor: { fill: 'rgba(31,26,23,0.05)' }
 }
 
-// Ventas y gastos por día, con todos los días del rango (aunque estén en cero).
-export function SalesExpensesChart({ from, to, ventasPorDia, gastosPorDia }) {
+// Ventas (y, si se pasan, gastos) por día, con todos los días del rango
+// (aunque estén en cero).
+export function SalesExpensesChart({ from, to, ventasPorDia, gastosPorDia = null }) {
   const ventas = Object.fromEntries(ventasPorDia.map((d) => [d.dia, Number(d.total)]))
-  const gastos = Object.fromEntries(gastosPorDia.map((d) => [d.dia, Number(d.total)]))
+  const gastos = gastosPorDia && Object.fromEntries(gastosPorDia.map((d) => [d.dia, Number(d.total)]))
   const data = []
   for (let day = from; day <= to; day = addDays(day, 1)) {
-    data.push({ dia: dateLabel(day), Ventas: ventas[day] ?? 0, Gastos: gastos[day] ?? 0 })
+    data.push({ dia: dateLabel(day), Ventas: ventas[day] ?? 0, ...(gastos ? { Gastos: gastos[day] ?? 0 } : {}) })
   }
 
   return (
@@ -44,9 +45,9 @@ export function SalesExpensesChart({ from, to, ventasPorDia, gastosPorDia }) {
         <XAxis dataKey="dia" tick={AXIS} tickLine={false} axisLine={false} minTickGap={8} />
         <YAxis tick={AXIS} tickLine={false} axisLine={false} tickFormatter={shortMoney} width={48} />
         <Tooltip {...tooltipProps} />
-        <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
+        {gastos && <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />}
         <Bar dataKey="Ventas" fill={COLOR_VENTAS} radius={[4, 4, 0, 0]} maxBarSize={28} />
-        <Bar dataKey="Gastos" fill={COLOR_GASTOS} radius={[4, 4, 0, 0]} maxBarSize={28} />
+        {gastos && <Bar dataKey="Gastos" fill={COLOR_GASTOS} radius={[4, 4, 0, 0]} maxBarSize={28} />}
       </BarChart>
     </ResponsiveContainer>
   )

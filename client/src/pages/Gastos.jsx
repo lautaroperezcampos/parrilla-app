@@ -1,183 +1,270 @@
 import { useCallback, useEffect, useState } from 'react'
 import ExpenseFormModal from '../components/ExpenseFormModal.jsx'
 import DateRangeFilter from '../components/DateRangeFilter.jsx'
-import { createExpense, deleteExpense, getExpenses, getSuppliers, updateExpense } from '../lib/api/expenses.js'
-import { getCategories, getProducts } from '../lib/api/products.js'
-import { getOpenCashSession } from '../lib/api/cash.js'
-import { dateLabel, firstOfMonthISO, money, paymentLabel, todayISO } from '../lib/format.js'
-import { btnPrimary, btnSmall, card, emptyBox, inputClass } from '../lib/ui.js'
+import {
+  createExpense,
+  deleteExpense,
+  getExpenses,
+  getUnpaidExpenses,
+  markExpensePaid,
+  updateExpense
+} from '../lib/api/expenses.js'
+import { dateLabel, firstOfMonthISO, money, parseISODate, todayISO } from '../lib/format.js'
+import { printExpenses } from '../lib/print.js'
+import { btnPrimary, btnSecondary, btnSmall, card, emptyBox, inputClass } from '../lib/ui.js'
+
+// Días desde el gasto hasta hoy.
+export function daysSince(isoDate, today = todayISO()) {
+  return Math.max(0, Math.round((parseISODate(today) - parseISODate(isoDate)) / 86400000))
+}
+
+export function daysLabel(days) {
+  if (days === 0) return 'de hoy'
+  return days === 1 ? 'hace 1 día' : `hace ${days} días`
+}
+
+// Más días sin pagar, más rojo.
+function daysClass(days) {
+  if (days >= 30) return 'bg-estado-ocupada text-white'
+  if (days >= 15) return 'bg-estado-ocupada/15 text-estado-ocupada'
+  if (days >= 7) return 'bg-estado-preparacion/25 text-carbon'
+  return 'bg-carbon/5 text-carbon/70'
+}
+
+// Un gasto pagado desde una caja vieja ya cerrada no se puede tocar.
+const isLocked = (e) => e.cash_sessions?.status === 'cerrada'
 
 export default function Gastos() {
   const [range, setRange] = useState({ from: firstOfMonthISO(), to: todayISO() })
-  const [categoryId, setCategoryId] = useState('')
-  const [expenses, setExpenses] = useState([])
-  const [categories, setCategories] = useState([])
-  const [suppliers, setSuppliers] = useState([])
-  const [products, setProducts] = useState([])
-  const [cashOpen, setCashOpen] = useState(false)
+  const [unpaid, setUnpaid] = useState([])
+  const [paid, setPaid] = useState([])
+  const [printDay, setPrintDay] = useState(todayISO())
   const [loading, setLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState('')
+  const [printMsg, setPrintMsg] = useState('')
+  const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(null) // null=cerrado, {}=nuevo, {...}=editar
 
-  const loadExpenses = useCallback(async () => {
-    setLoading(true)
-    setErrorMsg('')
+  const loadAll = useCallback(async () => {
     try {
-      setExpenses(await getExpenses({ from: range.from, to: range.to, categoryId }))
+      const [u, p] = await Promise.all([
+        getUnpaidExpenses(),
+        getExpenses({ from: range.from, to: range.to, paid: true })
+      ])
+      setUnpaid(u)
+      setPaid(p)
+      setErrorMsg('')
     } catch (err) {
       setErrorMsg('No se pudieron cargar los gastos: ' + err.message)
     } finally {
       setLoading(false)
     }
-  }, [range, categoryId])
-
-  async function loadOptions() {
-    const [cats, sups, prods, cash] = await Promise.all([
-      getCategories('gasto'),
-      getSuppliers(),
-      getProducts(),
-      getOpenCashSession()
-    ])
-    setCategories(cats)
-    setSuppliers(sups)
-    setProducts(prods)
-    setCashOpen(Boolean(cash))
-  }
+  }, [range])
 
   useEffect(() => {
-    loadOptions().catch((err) => setErrorMsg(err.message))
-  }, [])
+    loadAll()
+  }, [loadAll])
 
-  useEffect(() => {
-    loadExpenses()
-  }, [loadExpenses])
-
-  async function handleSave(form) {
-    if (editing?.id) await updateExpense(editing.id, form)
-    else await createExpense(form)
-    setEditing(null)
-    await Promise.all([loadExpenses(), loadOptions()])
-  }
-
-  async function handleDelete(expense) {
-    if (!confirm(`¿Eliminar el gasto "${expense.description}"? (si sumó stock, ese stock no se descuenta)`)) return
+  async function act(action) {
+    setErrorMsg('')
+    setPrintMsg('')
     try {
-      await deleteExpense(expense.id)
-      await loadExpenses()
+      await action()
+      await loadAll()
     } catch (err) {
       setErrorMsg(err.message)
     }
   }
 
-  async function handleOpenNew() {
-    // Refresca si la caja está abierta justo antes de cargar.
-    try {
-      setCashOpen(Boolean(await getOpenCashSession()))
-    } catch {
-      // se usa el último valor conocido
-    }
-    setEditing({})
+  async function handleSave(form) {
+    if (editing?.id) await updateExpense(editing.id, form)
+    else await createExpense(form)
+    setEditing(null)
+    await loadAll()
   }
 
-  const total = expenses.reduce((sum, e) => sum + Number(e.amount), 0)
+  function handlePaid(e) {
+    if (!confirm(`¿Marcar como pagado lo de ${e.description} (${money(e.amount)})?`)) return
+    act(() => markExpensePaid(e.id, todayISO()))
+  }
+
+  function handleDelete(e) {
+    if (!confirm(`¿Borrar el gasto de ${e.description} (${money(e.amount)})?`)) return
+    act(() => deleteExpense(e.id))
+  }
+
+  async function handlePrint() {
+    setBusy(true)
+    setErrorMsg('')
+    setPrintMsg('')
+    try {
+      const [ofDay, owed] = await Promise.all([getExpenses({ from: printDay, to: printDay }), getUnpaidExpenses()])
+      await printExpenses({ date: printDay, expenses: [...ofDay].reverse(), unpaid: owed })
+      setPrintMsg('Ticket de gastos enviado a la impresora')
+    } catch (err) {
+      setErrorMsg('No se pudo imprimir: ' + err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const today = todayISO()
+  const owedTotal = unpaid.reduce((sum, e) => sum + Number(e.amount), 0)
+  const paidTotal = paid.reduce((sum, e) => sum + Number(e.amount), 0)
 
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl text-carbon">Gastos</h2>
-          <p className="mt-1 text-sm text-carbon/60">Compras, servicios, sueldos y todo lo que sale.</p>
+          <p className="mt-1 text-sm text-carbon/60">
+            Lo que se gasta en cada local. Va aparte: no se mezcla con las ventas ni con la caja.
+          </p>
         </div>
-        <button onClick={handleOpenNew} className={btnPrimary}>
+        <button onClick={() => setEditing({})} className={btnPrimary}>
           + Nuevo gasto
         </button>
       </div>
 
-      <div className="mt-6 flex flex-wrap items-end gap-3">
-        <DateRangeFilter value={range} onChange={setRange} />
-        <select
+      <div className={`mt-4 flex flex-wrap items-center gap-2 ${card} p-3`}>
+        <span className="text-sm text-carbon/70">Ticket de los gastos del día</span>
+        <input
+          type="date"
           className={`${inputClass} w-auto`}
-          value={categoryId}
-          onChange={(e) => setCategoryId(e.target.value)}
-        >
-          <option value="">Todas las categorías</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+          value={printDay}
+          onChange={(e) => setPrintDay(e.target.value || todayISO())}
+        />
+        <button onClick={handlePrint} disabled={busy} className={btnSecondary}>
+          {busy ? 'Imprimiendo...' : 'Imprimir'}
+        </button>
       </div>
 
-      <p className="mt-4 text-sm">
-        <span className="text-carbon/60">Total: </span>
-        <strong>{money(total)}</strong> ({expenses.length} gastos)
-      </p>
-
       {errorMsg && <p className="mt-4 text-sm text-estado-ocupada">{errorMsg}</p>}
+      {printMsg && !errorMsg && <p className="mt-4 text-sm text-estado-libre">{printMsg}</p>}
 
       {loading ? (
         <p className="mt-6 text-sm text-carbon/50">Cargando...</p>
-      ) : expenses.length === 0 ? (
-        <div className={`mt-4 ${emptyBox}`}>No hay gastos en este período.</div>
       ) : (
-        <div className={`mt-4 overflow-x-auto ${card}`}>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-carbon/10 text-left text-xs text-carbon/50">
-                <th className="px-4 py-3">Fecha</th>
-                <th className="px-4 py-3">Descripción</th>
-                <th className="px-4 py-3">Categoría</th>
-                <th className="px-4 py-3">Proveedor</th>
-                <th className="px-4 py-3">Pago</th>
-                <th className="px-4 py-3 text-right">Monto</th>
-                <th className="px-4 py-3"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {expenses.map((e) => {
-                const locked = e.cash_sessions?.status === 'cerrada'
-                return (
-                  <tr key={e.id} className="border-b border-carbon/5 last:border-0">
-                    <td className="px-4 py-3">{dateLabel(e.date)}</td>
-                    <td className="px-4 py-3 font-medium">{e.description}</td>
-                    <td className="px-4 py-3 text-carbon/60">{e.categories?.name ?? '—'}</td>
-                    <td className="px-4 py-3 text-carbon/60">{e.suppliers?.name ?? '—'}</td>
-                    <td className="px-4 py-3 text-carbon/60">
-                      {e.paid_from_cash ? 'Caja' : paymentLabel(e.payment_method)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-medium">{money(e.amount)}</td>
-                    <td className="px-4 py-3">
-                      {locked ? (
-                        <span className="text-xs text-carbon/40" title="Se pagó desde una caja ya cerrada">
-                          Caja cerrada
-                        </span>
-                      ) : (
-                        <div className="flex justify-end gap-2">
+        <>
+          <section className="mt-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-lg">Sin pagar</h3>
+              {unpaid.length > 0 && (
+                <p className="text-sm">
+                  <span className="text-carbon/60">Se debe en total: </span>
+                  <strong className="text-estado-ocupada">{money(owedTotal)}</strong>
+                </p>
+              )}
+            </div>
+            {unpaid.length === 0 ? (
+              <div className={`mt-2 ${emptyBox}`}>No se debe nada.</div>
+            ) : (
+              <ul className={`mt-2 ${card} divide-y divide-carbon/5`}>
+                {unpaid.map((e) => {
+                  const days = daysSince(e.date, today)
+                  return (
+                    <li key={e.id} className="flex flex-wrap items-center gap-3 p-4">
+                      <div
+                        className={`flex h-14 w-16 shrink-0 flex-col items-center justify-center rounded-md ${daysClass(days)}`}
+                        title={`Sin pagar ${daysLabel(days)}`}
+                      >
+                        <span className="text-xl font-bold leading-none">{days}</span>
+                        <span className="text-[11px]">{days === 1 ? 'día' : 'días'}</span>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-carbon">{e.description}</p>
+                        <p className="text-xs text-carbon/55">
+                          Desde el {dateLabel(e.date)} · {daysLabel(days)}
+                          {e.notes ? ` · ${e.notes}` : ''}
+                        </p>
+                      </div>
+                      <p className="text-lg font-semibold">{money(e.amount)}</p>
+                      {!isLocked(e) && (
+                        <div className="flex gap-2">
+                          <button onClick={() => handlePaid(e)} className={`${btnSmall} border-estado-libre text-estado-libre`}>
+                            Pagado
+                          </button>
                           <button onClick={() => setEditing(e)} className={btnSmall}>
                             Editar
                           </button>
                           <button onClick={() => handleDelete(e)} className={`${btnSmall} text-estado-ocupada`}>
-                            Eliminar
+                            Borrar
                           </button>
                         </div>
                       )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section className="mt-8">
+            <h3 className="text-lg">Pagados</h3>
+            <div className="mt-2">
+              <DateRangeFilter value={range} onChange={setRange} />
+            </div>
+            <p className="mt-3 text-sm">
+              <span className="text-carbon/60">Total: </span>
+              <strong>{money(paidTotal)}</strong> ({paid.length} {paid.length === 1 ? 'gasto' : 'gastos'})
+            </p>
+            {paid.length === 0 ? (
+              <div className={`mt-2 ${emptyBox}`}>No hay gastos pagados en este período.</div>
+            ) : (
+              <div className={`mt-2 overflow-x-auto ${card}`}>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-carbon/10 text-left text-xs text-carbon/50">
+                      <th className="px-4 py-3">Día</th>
+                      <th className="px-4 py-3">Local</th>
+                      <th className="px-4 py-3">Notas</th>
+                      <th className="px-4 py-3 text-right">Total</th>
+                      <th className="px-4 py-3"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paid.map((e) => (
+                      <tr key={e.id} className="border-b border-carbon/5 last:border-0">
+                        <td className="px-4 py-3">{dateLabel(e.date)}</td>
+                        <td className="px-4 py-3 font-medium">{e.description}</td>
+                        <td className="px-4 py-3 text-carbon/60">
+                          {e.notes ?? ''}
+                          {e.paid_on && e.paid_on !== e.date && (
+                            <span className="text-xs text-carbon/45">
+                              {e.notes ? ' · ' : ''}pagado el {dateLabel(e.paid_on)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right font-medium">{money(e.amount)}</td>
+                        <td className="px-4 py-3">
+                          {isLocked(e) ? (
+                            <span className="text-xs text-carbon/40" title="Se pagó desde una caja ya cerrada">
+                              Caja cerrada
+                            </span>
+                          ) : (
+                            <div className="flex justify-end gap-2">
+                              <button onClick={() => setEditing(e)} className={btnSmall}>
+                                Editar
+                              </button>
+                              <button onClick={() => handleDelete(e)} className={`${btnSmall} text-estado-ocupada`}>
+                                Borrar
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
       )}
 
       {editing !== null && (
         <ExpenseFormModal
           expense={editing.id ? editing : null}
-          categories={categories}
-          suppliers={suppliers}
-          products={products}
-          cashOpen={cashOpen}
           onSave={handleSave}
           onClose={() => setEditing(null)}
         />

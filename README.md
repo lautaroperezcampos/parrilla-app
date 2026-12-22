@@ -61,6 +61,7 @@ Celular / compu (navegador)
   - `migrations/005_debito_credito_y_plano.sql` — débito/crédito y plano de mesas.
   - `migrations/006_borrar_mesas.sql` — borrar mesas sin perder el historial de ventas.
   - `migrations/010_anular_con_caja_cerrada.sql` — anular ventas aunque la caja ya se haya cerrado.
+  - `migrations/011_gastos_sin_pagar.sql` — gastos pagados y sin pagar (Gastos va aparte de las ventas).
   - `datos/carta_don_blas.sql` — carga los productos de la carta.
 
 ---
@@ -139,16 +140,17 @@ Y abrí `http://localhost:5173`. El archivo `client/.env` tiene que tener
    **anular** una venta cobrada por error, cuando sea (aunque la caja ya se
    haya cerrado: el cierre guardado no cambia, pero deja de contar en las
    ventas y los reportes).
-4. **Gastos:** cada compra o pago. Si se pagó con plata de la caja, marcalo
-   así se descuenta de lo que debería haber en la caja. Si es mercadería, elegí el
-   producto y la cantidad, y el stock se suma solo.
+4. **Gastos:** va aparte, no se mezcla con las ventas, la caja ni los
+   reportes. Se anota el local, el total y si se pagó o se debe. Los que se
+   deben quedan arriba con los días que van sin pagar, hasta que se toca
+   "Pagado". Se puede imprimir un ticket con los gastos de un día y todo lo
+   que se debe.
 5. **Al cerrar: Caja → Cerrar caja**, poniendo **todo sumado**: el efectivo
    de la caja + lo de Mercado Pago / transferencias + débito + crédito. Se
-   compara con efectivo inicial + todas las ventas − gastos pagados con la
-   caja. La app muestra si sobra o falta plata, imprime el ticket de cierre y
+   compara con efectivo inicial + todas las ventas. La app muestra si sobra o falta plata, imprime el ticket de cierre y
    lo guarda en el historial.
 6. **Dashboard** para el resumen del día y **Reportes** para ver cualquier
-   período: ventas, gastos, lo más vendido, medios de pago y margen.
+   período: ventas, lo más vendido, medios de pago y margen.
 
 ### Plano de mesas
 
@@ -226,7 +228,7 @@ imprimir en hoja A4 en cualquier impresora común.
 
 - **Resumen del período**: los totales del período (pensado para la
   semana): ventas y ticket promedio, cada turno (Mediodía / Noche), medios de
-  pago, lo más vendido, gastos y ventas − gastos.
+  pago y lo más vendido.
 - **Ventas por día**: cada venta, una por una (hora, mesa, medio de pago,
   total y lo que se pidió), con **un ticket separado por cada día**. En el
   PDF, cada día empieza en una hoja nueva.
@@ -252,7 +254,7 @@ la noche no se parte. Turnos: antes de las 17 h es Mediodía y desde las
   **Parrilla y cocina** (ej. matambre a la pizza) lo manda a las dos.
 - **Logo:** la cuenta sale con el logo de Don Blas arriba.
 - **Cierre de caja:** al cerrar la caja sale un ticket con el efectivo
-  inicial, las ventas por medio de pago, los gastos, lo que debería haber, lo
+  inicial, las ventas por medio de pago, lo que debería haber, lo
   contado y la diferencia. Se puede reimprimir desde "Cierres anteriores".
 
 - Cada producto tiene **"¿Dónde se prepara?"** (Stock → Editar): **Parrilla**,
