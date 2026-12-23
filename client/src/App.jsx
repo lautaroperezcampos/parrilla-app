@@ -8,7 +8,6 @@ import Ventas from './pages/Ventas.jsx'
 import Gastos from './pages/Gastos.jsx'
 import Stock from './pages/Stock.jsx'
 import Proveedores from './pages/Proveedores.jsx'
-import Caja from './pages/Caja.jsx'
 import Reportes from './pages/Reportes.jsx'
 import Login from './pages/Login.jsx'
 import { AuthProvider, useAuth } from './lib/auth.jsx'
@@ -65,7 +64,6 @@ function Layout() {
             <Route path="/gastos" element={<Gastos />} />
             <Route path="/stock" element={<Stock />} />
             <Route path="/proveedores" element={<Proveedores />} />
-            <Route path="/caja" element={<Caja />} />
             <Route path="/reportes" element={<Reportes />} />
           </Routes>
         </main>

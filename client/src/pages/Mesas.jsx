@@ -4,7 +4,6 @@ import OrderEditor from '../components/OrderEditor.jsx'
 import TablesAdminModal from '../components/TablesAdminModal.jsx'
 import FloorPlan from '../components/FloorPlan.jsx'
 import { getActiveOrders, getTables, openOrder, subscribeToOrders, updateTable } from '../lib/api/orders.js'
-import { getOpenCashSession } from '../lib/api/cash.js'
 import { getReservations, subscribeToReservations } from '../lib/api/reservations.js'
 import { hhmm } from './Reservas.jsx'
 import { elapsedLabel, money, todayISO } from '../lib/format.js'
@@ -30,7 +29,6 @@ function readSavedView() {
 export default function Mesas() {
   const [tables, setTables] = useState([])
   const [orders, setOrders] = useState([])
-  const [cashOpen, setCashOpen] = useState(true)
   const [loading, setLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState('')
   const [editingOrderId, setEditingOrderId] = useState(null)
@@ -63,15 +61,13 @@ export default function Mesas() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [t, o, cash, res] = await Promise.all([
+      const [t, o, res] = await Promise.all([
         getTables(),
         getActiveOrders(),
-        getOpenCashSession(),
         getReservations(todayISO()).catch(() => [])
       ])
       setTables(t)
       setOrders(o)
-      setCashOpen(Boolean(cash))
       setReservations(res.filter((r) => r.status === 'pendiente'))
       setErrorMsg('')
     } catch (err) {
@@ -162,16 +158,6 @@ export default function Mesas() {
         <p className="mt-4 rounded-md bg-brasa/10 px-4 py-3 text-sm">
           Arrastrá cada mesa a su lugar. Se guarda sola al soltarla. Para crear otra zona (por ejemplo
           "Patio"), cambiásela a una mesa en "Administrar mesas". Cuando termines, tocá "Listo".
-        </p>
-      )}
-
-      {!cashOpen && (
-        <p className="mt-4 rounded-md bg-estado-preparacion/10 px-4 py-3 text-sm text-carbon">
-          La caja está cerrada: se pueden tomar pedidos, pero para cobrar hay que{' '}
-          <Link to="/caja" className="font-medium text-brasa underline">
-            abrir la caja
-          </Link>
-          .
         </p>
       )}
 

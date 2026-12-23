@@ -30,8 +30,10 @@ export default function ExpenseFormModal({ expense, onSave, onClose }) {
     setSaving(true)
     setErrorMsg('')
     try {
-      // Si pasa de "se debe" a "pagado", queda pagado hoy.
-      const paid_on = form.paid ? (expense?.paid ? form.paid_on : todayISO()) : null
+      // Una deuda que se paga queda pagada hoy. Lo que se pagó en el momento
+      // cuenta en el día del gasto, aunque se cargue después.
+      const wasDebt = editing && (!expense.paid || expense.paid_on !== expense.date)
+      const paid_on = !form.paid ? null : wasDebt ? (expense.paid ? form.paid_on : todayISO()) : form.date
       await onSave({ ...form, amount, paid_on })
     } catch (err) {
       setErrorMsg('No se pudo guardar: ' + err.message)

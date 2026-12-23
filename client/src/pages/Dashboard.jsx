@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import StatCard from '../components/StatCard.jsx'
 import { SalesExpensesChart } from '../components/Charts.jsx'
-import { getCashSummary, getOpenCashSession, getReport } from '../lib/api/cash.js'
+import { getReport } from '../lib/api/cash.js'
 import { getActiveOrders, getTables } from '../lib/api/orders.js'
 import { getProducts } from '../lib/api/products.js'
 import { addDays, money, qty, todayISO } from '../lib/format.js'
@@ -17,22 +17,19 @@ export default function Dashboard() {
     async function load() {
       const today = todayISO()
       const weekStart = addDays(today, -6)
-      const [todayReport, weekReport, cash, tables, orders, products] = await Promise.all([
+      const [todayReport, weekReport, tables, orders, products] = await Promise.all([
         getReport(today, today),
         getReport(weekStart, today),
-        getOpenCashSession(),
         getTables(),
         getActiveOrders(),
         getProducts()
       ])
-      const cashSummary = cash ? await getCashSummary(cash.id) : null
       const lowStock = products.filter((p) => p.track_stock && Number(p.stock) <= Number(p.min_stock))
       setData({
         today,
         weekStart,
         todayReport,
         weekReport,
-        cashSummary,
         tablesCount: tables.length,
         occupied: orders.filter((o) => o.table_id).length,
         lowStock
@@ -44,7 +41,7 @@ export default function Dashboard() {
   if (errorMsg) return <p className="text-sm text-estado-ocupada">{errorMsg}</p>
   if (!data) return <p className="text-sm text-carbon/50">Cargando...</p>
 
-  const { todayReport, weekReport, cashSummary, lowStock } = data
+  const { todayReport, weekReport, lowStock } = data
 
   return (
     <div>
@@ -56,10 +53,6 @@ export default function Dashboard() {
           label={`Ventas de hoy (${todayReport.ventas_cantidad})`}
           value={money(todayReport.ventas_total)}
           accent
-        />
-        <StatCard
-          label="Caja (todo sumado)"
-          value={cashSummary ? money(cashSummary.esperado) : 'Caja cerrada'}
         />
         <StatCard label="Mesas ocupadas" value={`${data.occupied} / ${data.tablesCount}`} />
         {STOCK_ENABLED && <StatCard label="Stock bajo" value={`${lowStock.length} productos`} />}

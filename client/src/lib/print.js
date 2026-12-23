@@ -321,8 +321,9 @@ export async function printReservations({ date, reservations }) {
 // días que van sin pagar. Va aparte de las ventas.
 // date: 'AAAA-MM-DD'; expenses: los gastos de ese día; unpaid: todos los
 // que se deben (de getUnpaidExpenses).
-// cash: la plata que hay ese día (o null): se le restan los gastos pagados.
-export async function printExpenses({ date, expenses, unpaid, cash = null }) {
+// day: la plata de ese día (de getMoneyByDay), o null; paidOld: deudas de
+// días anteriores que se pagaron ese día.
+export async function printExpenses({ date, expenses, unpaid, day = null, paidOld = [] }) {
   const sum = (list) => list.reduce((s, e) => s + Number(e.amount), 0)
   const owedToday = expenses.filter((e) => !e.paid)
   const paidToday = sum(expenses) - sum(owedToday)
@@ -354,10 +355,16 @@ export async function printExpenses({ date, expenses, unpaid, cash = null }) {
       t.pair('Pagado', money(paidToday))
       t.pair('Se debe', money(sum(owedToday)))
     }
-    if (cash != null) {
-      t.separator().pair('Plata que tenemos', money(cash))
-      t.pair('Gastos pagados del dia', `- ${money(paidToday)}`)
-      t.size('tall').bold(true).pair('NOS QUEDA', money(cash - paidToday)).size('normal').bold(false)
+    if (paidOld.length > 0) {
+      t.separator().bold(true).line('DEUDAS PAGADAS ESTE DIA').bold(false)
+      for (const e of paidOld) t.pair(`${shortDate(e.date)} ${e.description}`, money(e.amount))
+    }
+    if (day?.opening != null) {
+      t.separator().pair('Plata para comprar', money(day.opening))
+      t.pair('Pagado en el dia', `- ${money(day.spent)}`)
+      t.size('tall').bold(true).pair('NOS QUEDA', money(day.remaining)).size('normal').bold(false)
+      t.pair('Ganado en el dia', `+ ${money(day.earned)}`)
+      t.bold(true).pair('Para el dia siguiente', money(day.remaining + day.earned)).bold(false)
     }
     if (unpaid.length > 0) {
       t.separator().bold(true).line('TODO LO QUE SE DEBE').bold(false)
@@ -384,7 +391,17 @@ export async function printExpenses({ date, expenses, unpaid, cash = null }) {
      }
      <hr>${row('TOTAL DEL DÍA', money(sum(expenses)), 'total')}
      ${owedToday.length > 0 ? row('Pagado', money(paidToday)) + row('Se debe', money(sum(owedToday))) : ''}
-     ${cash != null ? '<hr>' + row('Plata que tenemos', money(cash)) + row('Gastos pagados del día', `- ${money(paidToday)}`) + row('NOS QUEDA', money(cash - paidToday), 'total') : ''}
+     ${paidOld.length > 0 ? '<hr><h2>Deudas pagadas este día</h2>' + paidOld.map((e) => row(`${shortDate(e.date)} ${e.description}`, money(e.amount))).join('') : ''}
+     ${
+       day?.opening != null
+         ? '<hr>' +
+           row('Plata para comprar', money(day.opening)) +
+           row('Pagado en el día', `- ${money(day.spent)}`) +
+           row('NOS QUEDA', money(day.remaining), 'total') +
+           row('Ganado en el día', `+ ${money(day.earned)}`) +
+           row('Para el día siguiente', money(day.remaining + day.earned))
+         : ''
+     }
      ${
        unpaid.length > 0
          ? `<hr><h2>Todo lo que se debe</h2>${unpaid
@@ -521,51 +538,3 @@ export function billTicket(order, logo = null) {
   return t.cut()
 }
 
-// Ticket de CIERRE DE CAJA: lo que entró, lo que salió, lo que debería
-// haber y lo que se contó. session: la caja (cerrada); summary:
-// cash_session_summary de esa caja.
-export async function printCashClose({ session, summary }) {
-  const diff = Number(session.difference ?? 0)
-  const diffText = diff === 0 ? 'Da justo' : diff > 0 ? 'Sobra' : 'Falta'
-  const gastos = Number(summary.gastos_caja ?? 0)
-
-  if (printsDirectly()) {
-    const t = new Ticket().align('center').size('big').bold(true).line('DON BLAS')
-    t.size('tall').line('CIERRE DE CAJA').size('normal').bold(false)
-    t.line(`Impreso: ${dateTimeLabel(new Date())}`).align('left').separator()
-    t.pair('Apertura', dateTimeLabel(session.opened_at))
-    t.pair('Cierre', dateTimeLabel(session.closed_at))
-    t.separator()
-    t.pair('Efectivo inicial', money(summary.opening_amount))
-    t.bold(true).pair(`Ventas (${summary.ventas_cantidad})`, money(summary.ventas_total)).bold(false)
-    for (const m of summary.por_metodo ?? []) {
-      t.pair(`- ${paymentLabel(m.metodo)} (${m.cantidad})`, money(m.total))
-    }
-    if (gastos > 0) t.pair('Gastos pagados con la caja', `- ${money(gastos)}`)
-    t.separator().bold(true)
-    t.pair('Debería haber (todo sumado)', money(session.expected_amount))
-    t.pair('Contado (todo sumado)', money(session.counted_amount))
-    t.separator().size('tall').pair(`DIFERENCIA: ${diffText}`, money(Math.abs(diff))).size('normal').bold(false)
-    if (session.notes) t.separator().bold(true).text('Notas: ').bold(false).line(session.notes)
-    t.separator().align('center').line('Firma: ____________________')
-    return sendToPrinter('cuenta', t.cut())
-  }
-
-  const row = (l, r, cls = '') => `<div class="row ${cls}"><span>${escape(l)}</span><span>${escape(r)}</span></div>`
-  printHtml(
-    'Cierre de caja',
-    `<h1>DON BLAS</h1><p class="center"><strong>CIERRE DE CAJA</strong></p>
-     <p class="center small">Impreso: ${escape(dateTimeLabel(new Date()))}</p><hr>
-     ${row('Apertura', dateTimeLabel(session.opened_at))}
-     ${row('Cierre', dateTimeLabel(session.closed_at))}<hr>
-     ${row('Efectivo inicial', money(summary.opening_amount))}
-     ${row(`Ventas (${summary.ventas_cantidad})`, money(summary.ventas_total))}
-     ${(summary.por_metodo ?? []).map((m) => row(`  ${paymentLabel(m.metodo)} (${m.cantidad})`, money(m.total), 'small')).join('')}
-     ${gastos > 0 ? row('Gastos de la caja', `- ${money(gastos)}`) : ''}<hr>
-     ${row('Debería haber', money(session.expected_amount))}
-     ${row('Contado', money(session.counted_amount))}<hr>
-     ${row(`DIFERENCIA: ${diffText}`, money(Math.abs(diff)), 'total')}
-     ${session.notes ? `<hr><p><strong>Notas:</strong> ${escape(session.notes)}</p>` : ''}
-     <hr><p class="center">Firma: ____________________</p>`
-  )
-}

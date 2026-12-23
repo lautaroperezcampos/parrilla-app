@@ -15,7 +15,7 @@
 
 begin;
 
-truncate table stock_movements, order_items, orders, expenses, cash_sessions restart identity;
+truncate table stock_movements, order_items, orders, expenses, cash_sessions, daily_money restart identity;
 
 update products set stock = 0;
 

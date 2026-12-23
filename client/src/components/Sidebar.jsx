@@ -16,7 +16,6 @@ const items = [
   { to: '/gastos', label: 'Gastos' },
   { to: '/stock', label: STOCK_ENABLED ? 'Stock' : 'Carta' },
   { to: '/proveedores', label: 'Proveedores' },
-  { to: '/caja', label: 'Caja' },
   { to: '/reportes', label: 'Reportes' }
 ]
 

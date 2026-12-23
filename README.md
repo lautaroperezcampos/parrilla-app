@@ -1,7 +1,7 @@
 # Don Blas App
 
 Sistema de gestión para la Parrilla & Parador "Don Blas": mesas y pedidos,
-ventas, gastos, stock, proveedores, caja y reportes. Funciona en la compu,
+ventas, gastos, stock, proveedores y reportes. Funciona en la compu,
 la tablet y el celular, y todos los dispositivos ven los mismos datos al
 instante.
 
@@ -14,7 +14,7 @@ instante.
 | Lenguaje | Dónde se usa | Para qué |
 |---|---|---|
 | **JavaScript** (con **JSX**) | `client/src/` | Todo lo que se ve y se toca en la app: pantallas, botones, formularios. JSX es JavaScript que permite escribir la estructura de la pantalla parecido a HTML. |
-| **SQL** (PostgreSQL) | `supabase/` | La base de datos: las tablas, las reglas de seguridad y las operaciones importantes (cobrar, abrir y cerrar caja, mover stock, reportes), que se hacen dentro de la base para que nunca queden a medias. |
+| **SQL** (PostgreSQL) | `supabase/` | La base de datos: las tablas, las reglas de seguridad y las operaciones importantes (cobrar, la plata día por día, mover stock, reportes), que se hacen dentro de la base para que nunca queden a medias. |
 | **HTML y CSS** | `client/index.html`, `client/src/index.css` | La página base donde se carga la app y los estilos generales. |
 
 ### Programas y servicios
@@ -24,7 +24,7 @@ instante.
 | **React** | Librería para armar la interfaz con pantallas y componentes reutilizables (por ejemplo, la misma ventana de pedido se usa en Mesas y en Ventas). |
 | **Vite** | Herramienta que corre la app en la compu mientras se programa (`npm run dev`) y la empaqueta lista para publicar (`npm run build`). |
 | **Tailwind CSS** | Sistema de estilos: colores, tamaños y la adaptación al celular se escriben con clases cortas, con la paleta propia de la parrilla (carbón, brasa, crema). |
-| **React Router** | Maneja las secciones de la app (`/mesas`, `/ventas`, `/caja`...) sin recargar la página. |
+| **React Router** | Maneja las secciones de la app (`/mesas`, `/ventas`, `/gastos`...) sin recargar la página. |
 | **Recharts** | Dibuja los gráficos del Dashboard y de Reportes. |
 | **jsPDF** | Arma los reportes en PDF (hoja A4) de Reportes. |
 | **Supabase** | Servicio en la nube que da la base de datos **PostgreSQL**, el **login** de usuarios y las actualizaciones **en tiempo real** (las mesas se actualizan solas en todos los dispositivos). |
@@ -49,7 +49,7 @@ Celular / compu (navegador)
 ### Organización de las carpetas
 
 - `client/` — la app (React).
-  - `src/pages/` — una pantalla por sección (Mesas, Ventas, Caja...).
+  - `src/pages/` — una pantalla por sección (Mesas, Ventas, Gastos...).
   - `src/components/` — partes reutilizables (ventanas, gráficos, filtros).
   - `src/lib/api/` — todo lo que habla con la base de datos.
   - `public/logo.png` — el logo.
@@ -62,6 +62,7 @@ Celular / compu (navegador)
   - `migrations/006_borrar_mesas.sql` — borrar mesas sin perder el historial de ventas.
   - `migrations/010_anular_con_caja_cerrada.sql` — anular ventas aunque la caja ya se haya cerrado.
   - `migrations/011_gastos_sin_pagar.sql` — gastos pagados y sin pagar (Gastos va aparte de las ventas).
+  - `migrations/012_sin_caja_y_plata_por_dia.sql` — cobrar sin abrir caja, y la plata que queda día por día.
   - `datos/carta_don_blas.sql` — carga los productos de la carta.
 
 ---
@@ -129,27 +130,24 @@ Y abrí `http://localhost:5173`. El archivo `client/.env` tiene que tener
 
 ## Cómo se usa en el día a día
 
-1. **Al abrir: Caja → Abrir caja** con el efectivo de cambio. Sin la caja
-   abierta se pueden tomar pedidos, pero no cobrar.
-2. **Mesas:** tocá una mesa libre para abrirla y cargá los productos.
+1. **Mesas:** tocá una mesa libre para abrirla y cargá los productos.
    Cambiá el estado (en preparación, listo, pidió la cuenta) para que
    todos vean cómo va cada mesa. **Cobrar** pide el medio de pago, descuenta
    el stock y libera la mesa.
-3. **Ventas → Venta de mostrador** para lo que se vende sin mesa (para
+2. **Ventas → Venta de mostrador** para lo que se vende sin mesa (para
    llevar, bebidas sueltas). Desde el listado se puede ver el detalle y
-   **anular** una venta cobrada por error, cuando sea (aunque la caja ya se
-   haya cerrado: el cierre guardado no cambia, pero deja de contar en las
-   ventas y los reportes).
-4. **Gastos:** va aparte, no se mezcla con las ventas, la caja ni los
-   reportes. Se anota el local, el total y si se pagó o se debe. Los que se
+   **anular** una venta cobrada por error, cuando sea: deja de contar
+   en las ventas y los reportes.
+3. **Gastos:** no salen en los reportes de ventas. Se anota el local, el total y si se pagó o se debe. Los que se
    deben quedan arriba con los días que van sin pagar, hasta que se toca
    "Pagado". Se puede imprimir un ticket con los gastos de un día y todo lo
    que se debe.
-5. **Al cerrar: Caja → Cerrar caja**, poniendo **todo sumado**: el efectivo
-   de la caja + lo de Mercado Pago / transferencias + débito + crédito. Se
-   compara con efectivo inicial + todas las ventas. La app muestra si sobra o falta plata, imprime el ticket de cierre y
-   lo guarda en el historial.
-6. **Dashboard** para el resumen del día y **Reportes** para ver cualquier
+4. **Gastos → La plata:** lo que quedó ayer + lo que se ganó ayer es lo que
+   hay hoy para comprar; se le resta lo que se paga hoy, y así todos los
+   días. Lo ganado sale solo de Ventas (todos los medios de pago) y se puede
+   corregir a mano. La primera vez se pone con cuánta plata se arranca. Una
+   deuda resta el día que se paga. Migración 012.
+5. **Dashboard** para el resumen del día y **Reportes** para ver cualquier
    período: ventas, lo más vendido, medios de pago y margen.
 
 ### Plano de mesas
@@ -170,8 +168,8 @@ de cada mesa.
 Al cobrar se elige **Efectivo**, **Transferencia**, **Tarjeta de débito** o
 **Tarjeta de crédito**. Si pagan con dos, **Efectivo + transferencia**: se
 escribe cuánto en efectivo y la transferencia se completa sola (o al revés).
-En la caja, los reportes y la cuenta impresa cada parte suma en su medio de
-pago. Al cerrar la caja se cuenta todo junto. Migración 009.
+En los reportes y la cuenta impresa cada parte suma en su medio de
+pago. Migración 009.
 
 ### Reservas
 
@@ -186,7 +184,7 @@ En el pedido, **+ Descuento / recargo** permite elegir descuento o recargo,
 por **porcentaje** (ej. 10%) o por **monto fijo** (ej. $2.000). Si después se
 agregan o sacan productos, el total se recalcula solo. Se puede quitar con
 **Quitar**. Aparece en la cuenta impresa y en el detalle de la venta, y los
-reportes y la caja usan el total ya con el ajuste.
+reportes usan el total ya con el ajuste.
 
 **Descuento en un producto solo:** abajo de cada producto del pedido,
 **+ descuento** (por % o por $). Ej: los ravioles con 10% menos. En la cuenta
@@ -253,9 +251,6 @@ la noche no se parte. Turnos: antes de las 17 h es Mediodía y desde las
 - **Producto en las dos comandas:** en Stock → Editar → Comanda, la opción
   **Parrilla y cocina** (ej. matambre a la pizza) lo manda a las dos.
 - **Logo:** la cuenta sale con el logo de Don Blas arriba.
-- **Cierre de caja:** al cerrar la caja sale un ticket con el efectivo
-  inicial, las ventas por medio de pago, lo que debería haber, lo
-  contado y la diferencia. Se puede reimprimir desde "Cierres anteriores".
 
 - Cada producto tiene **"¿Dónde se prepara?"** (Stock → Editar): **Parrilla**,
   **Cocina** o **No sale en comanda** (bebidas). La migración 003 lo asigna

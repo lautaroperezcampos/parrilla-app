@@ -21,6 +21,19 @@ export async function getExpenses({ from, to, categoryId, supplierId, paid } = {
   return data
 }
 
+// Deudas de días anteriores que se pagaron ese día.
+export async function getOldDebtsPaidOn(day) {
+  const { data, error } = await supabase
+    .from('expenses')
+    .select('*')
+    .eq('paid', true)
+    .eq('paid_on', day)
+    .lt('date', day)
+    .order('date', { ascending: true })
+  if (error) throw error
+  return data
+}
+
 // Todos los que se deben, sin importar la fecha: el más viejo primero.
 export async function getUnpaidExpenses() {
   const { data, error } = await supabase
